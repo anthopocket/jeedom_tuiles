@@ -533,3 +533,11 @@ Réglage **Taille des boutons ▲ ■ ▼ (%)** dans les tuiles Volet et Groupe 
 ### Texte : journal d'événements
 
 Tuile **Texte avec infos**, case **« Journal : une ligne par événement »** : pour une info qui contient plusieurs événements à la suite (ex. « 02/11 18:08 🔓 Désarmement Partition 1 02/11 18:08 🔒 Armement total… »), la tuile affiche une ligne par date, le plus récent en haut. Bord vert pour un désarmement, orange pour un armement, rouge pour une alarme ou un défaut. Les événements séparés par un retour à la ligne ou « | » sont aussi reconnus. Réglage du nombre d'événements affichés (8 par défaut) ; boutons ▲ ▼ si la liste dépasse.
+
+## Repas (plugin Repas)
+
+Fonction **Repas (plugin Repas)** : choisir l'équipement Repas et l'affichage (**Semaine + Ma journée** dans une seule tuile, ou chacun seul) (plugin Repas v11.6 ou plus récent). La tuile lit le menu, les recettes et la liste de courses directement dans le plugin et se met à jour toute seule.
+
+- **Menu de la semaine** : midi et soir du vendredi soir au vendredi midi. Aujourd'hui encadré, repas mangés grisés ✓, gamelles 🥡, soirs avec l'enfant 👦, calories. Un appui sur un repas : la recette (ingrédients pour les couverts, préparation) et les boutons **Mangé / Pas mangé**, **Changer** (au hasard), **Choisir un plat** (seulement les plats compatibles avec le plan), **👍**.
+- **Bouton 🛒 Courses** (avec le nombre d'articles restants) : la liste par rayon. Un appui sur un article demande la **quantité vraiment achetée** (−/+, raccourcis, g ou kg) : c'est elle qui entre au frigo. Un appui sur un article coché le décoche. « Masquer les cochés » ne laisse que ce qui reste à acheter.
+- **Ma journée** : collations, midi, goûter, soir (le prochain repas surligné), calories mangées / calories du jour, protéines, glucides, lipides, fibres, menu de demain. Un appui sur un repas ouvre sa recette.

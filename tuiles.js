@@ -45,6 +45,7 @@
       variateur: 'Éclairage variateur (on / off + variation)',
       interphone: 'Interphone (plugin hikinterphone)',
       bonspoints: 'Bons Points (plugin bonsPoints)',
+      repas: 'Repas (plugin Repas)',
       thermostat: 'Thermostat',
       alarme: 'Alarme : partition (Risco)',
       reveil: 'Réveil (plugin Réveils)',
@@ -378,6 +379,17 @@
       { k: 'frigateCam', l: 'Caméra : nom dans Frigate', ph: 'ex. portier' },
       { k: 'camProxy', l: 'Via Jeedom (accès à distance)', f: 'check', help: 'L\'image passe par Jeedom : visible partout où Jeedom l\'est, sans ouvrir Frigate à l\'extérieur. Enregistrez la page pour l\'activer.' },
       { k: 'camRefresh', l: 'Image au repos : toutes les (s)', f: 'num', ph: '10', help: 'Pendant un appel, l\'image se rafraîchit chaque seconde.' }],
+    repas: [{ k: 'eqId', l: 'Équipement Repas', f: 'eq', pluginRe: /^repas$/i, help: 'La tuile lit le menu, les recettes et la liste de courses directement dans le plugin Repas (v11.6 ou plus récent).', onPick: function (t, e) { fillRepas(t, e.id).then(function () { onTileChange({ f: 'sel' }); }).catch(fail); } },
+      { k: 'rpStyle', l: 'Affichage', f: 'sel', o: { complet: 'Semaine + Ma journée (une seule tuile)', semaine: 'Menu de la semaine seul', journee: 'Ma journée seule' }, keep: true },
+      { k: 'rpCourses', l: 'Bouton 🛒 Courses', f: 'check', defOn: function () { return true; }, keepFalse: true, show: function (t) { return (t.rpStyle || 'complet') !== 'journee'; } },
+      { k: 'rpStats', l: 'Bilan de la semaine (calories, œufs, protéines riches)', f: 'check', defOn: function () { return true; }, keepFalse: true, show: function (t) { return (t.rpStyle || 'complet') !== 'journee'; } },
+      { k: 'rpMacros', l: 'Protéines, glucides, lipides, fibres', f: 'check', defOn: function () { return true; }, keepFalse: true, show: function (t) { return (t.rpStyle || 'complet') !== 'semaine'; } },
+      { k: 'rpDemain', l: 'Menu de demain', f: 'check', defOn: function () { return true; }, keepFalse: true, show: function (t) { return (t.rpStyle || 'complet') !== 'semaine'; } },
+      { k: 'rpPopW', l: 'Largeur des fenêtres (% de la tuile)', f: 'num', ph: '80', help: 'Recette, choix du plat et liste de courses : largeur en % de cette tuile Repas, centrées dessus.' },
+      { k: 'cmdMenu', l: 'Info Menu de la semaine (mise à jour en direct)', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdMidiM', l: 'Info Midi mangé', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdSoirM', l: 'Info Soir mangé', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdCourses', l: 'Info Courses restantes', f: 'cmd', filter: C_INFO, half: true }],
     bonspoints: [{ k: 'eqId', l: 'Enfant (équipement bonsPoints)', f: 'eq', pluginRe: /bonspoints/i, help: 'Scores, comportements (boutons) et paliers sont repris automatiquement. Après avoir modifié les comportements ou les paliers dans le plugin, choisissez à nouveau l\'équipement pour les relire.', onPick: function (t, e) { fillBonsPoints(t, e.id).then(function () { onTileChange({ f: 'sel' }); }).catch(fail); } },
       { k: 'bpStyle', l: 'Format', f: 'sel', o: { grande: 'Grande : chemin des paliers + boutons (parents)', compacte: 'Compacte : anneau (vue enfant)', mini: 'Mini : score + récompenses' }, keep: true },
       { k: 'bpKidBtns', l: 'Boutons sur la vue compacte', f: 'sel', o: { '': 'Aucun', plus: 'Seulement les « + »', tous: 'Tous' }, keep: true, show: function (t) { return t.bpStyle === 'compacte'; } },
@@ -1751,6 +1763,18 @@
     obj.cmdSyncOk = (dv === 'alexa' && obj.cmdAlexaOk) || (dv === 'remi' && obj.cmdRemiOk) || obj.cmdSyncAll || obj.cmdSyncOk;
   }
   /** Remplit une tuile (ou une ligne de liste) avec les commandes d'un équipement Réveils. */
+  /** Repas : infos qui changent quand le menu, un repas ou les courses changent (la tuile relit alors le plugin). */
+  function fillRepas(obj, eqId) {
+    return T.ajax('eqCmds', { id: eqId }).then(function (r) {
+      var cmds = (r && r.cmds) || [], ids = [];
+      [['cmdMenu', 'menu_semaine'], ['cmdMidiM', 'midi_mange'], ['cmdSoirM', 'soir_mange'], ['cmdCourses', 'courses_restantes']].forEach(function (m) {
+        var c = cmds.filter(function (x) { return x.logicalId === m[1]; })[0];
+        if (c) { obj[m[0]] = String(c.id); ids.push(String(c.id)); } else delete obj[m[0]];
+      });
+      if (!ids.length) toast('Commandes du plugin Repas introuvables', 'error');
+      return ensureMetas(ids);
+    });
+  }
   function fillReveil(obj, eqId) {
     return T.ajax('eqCmds', { id: eqId }).then(function (r) {
       var cmds = (r && r.cmds) || [], ids = [];
@@ -2188,6 +2212,7 @@
       case 'variateur': return Object.assign(base, { title: 'Lumière', w: 1, h: 1 });
       case 'interphone': return Object.assign(base, { title: 'Interphone', w: 2, h: 2 });
       case 'bonspoints': return Object.assign(base, { title: 'Bons points', bpStyle: 'grande', w: 3, h: 3.5 });
+      case 'repas': return Object.assign(base, { title: 'Repas', rpStyle: 'complet', w: 6, h: 3.5 });
       case 'thermostat': return Object.assign(base, { thKind: 'chauffage', thStep: 0.5, w: 1.5, h: 2 });
       case 'chauffeeau': return Object.assign(base, { w: 1.5, h: 1.5 });
       case 'messages': return Object.assign(base, { w: 2, h: 1 });
@@ -2234,7 +2259,7 @@
    * « #[Objet][Équipement]# » (eqId) : ils sont convertis en id. Ensuite, comme dans l'éditeur, les
    * commandes manquantes sont reprises de l'équipement (volets, lumières, caméras, alarme, interphone…). */
   var EQ_FILL = { alarme: function (t, id) { return fillRisco(t, id); }, zones: function (t, id) { return fillRisco(t, id); }, vigieau: function (t, id) { return fillVigieau(t, id); },
-    interphone: function (t, id) { return fillHik(t, id); }, bonspoints: function (t, id) { return fillBonsPoints(t, id); }, reveil: function (t, id) { return fillReveil(t, id); } };
+    interphone: function (t, id) { return fillHik(t, id); }, bonspoints: function (t, id) { return fillBonsPoints(t, id); }, repas: function (t, id) { return fillRepas(t, id); }, reveil: function (t, id) { return fillReveil(t, id); } };
   function importRefs(data) {
     var refs = [], slots = [];
     E.quiet = true;

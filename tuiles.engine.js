@@ -7,7 +7,7 @@
   'use strict';
   if (root.Tuiles && root.Tuiles.version) return;
 
-  var VERSION = '1.79.3';
+  var VERSION = '1.81.3';
   var AJAX_URL = 'plugins/tuiles/core/ajax/tuiles.ajax.php';
   var PROXY_URL = 'plugins/tuiles/core/php/camProxy.php';
   var TOKENS = ['ok', 'warn', 'alert', 'info', 'neutral', 'on', 'off', 'text', 'title'];
@@ -525,6 +525,16 @@
         foot.appendChild(btn);
       });
       box.appendChild(foot);
+      if (opts.fitPage) {
+        // taille calée sur la page de tuiles affichée (taille d'écran paramétrée), pas sur la fenêtre du navigateur
+        var pgs = document.querySelectorAll('.tl-page'), r = null;
+        for (var pi = 0; pi < pgs.length && !r; pi++) { var rr = pgs[pi].getBoundingClientRect(); if (rr.width > 50 && rr.height > 50) r = rr; }
+        var pw = Math.min(opts.fitPage.pw || (r ? r.width : root.innerWidth), root.innerWidth), ph = Math.min(opts.fitPage.ph || (r ? r.height : root.innerHeight), root.innerHeight);
+        var fw = Math.round(pw * (opts.fitPage.w || 0.8)), fh = Math.round(ph * (opts.fitPage.h || 0.8));
+        box.style.width = fw + 'px'; box.style.maxWidth = fw + 'px'; box.style.maxHeight = fh + 'px';
+        if (opts.fitPage.full) box.style.height = fh + 'px';
+        if (opts.fitPage.cx) { var dx = Math.round(opts.fitPage.cx - root.innerWidth / 2), lim = Math.max(0, (root.innerWidth - fw) / 2 - 8); box.style.position = 'relative'; box.style.left = Math.max(-lim, Math.min(lim, dx)) + 'px'; }   // centrée sur la page
+      }
       ov.appendChild(box);
       ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
       document.addEventListener('keydown', onKey);
@@ -3969,18 +3979,10 @@
       }
       closePopup();
       if (talk) return;
-      // page Jeedom en http (réseau local) : le micro est interdit dans un cadre ; la page Parler (https) s'ouvre donc en plein écran
-      if (root.isSecureContext === false && /^https:/i.test(url) && t.talkFrame !== true) {
-        sndOff();
-        var top = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'video=1&mode=' + (t.talkMode === 'free' ? 'free' : 'ptt') + '&back=' + encodeURIComponent(location.href);
-        try { if (root.fully && typeof root.fully.loadUrl === 'function') { root.fully.loadUrl(top); return; } } catch (e) {}
-        location.href = top;
-        return;
-      }
       var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'embed=1&video=1&bg=transparent&mode=' + (t.talkMode === 'free' ? 'free' : 'ptt');
       var body = el('div', 'tl-hk-talkbox');
       var warn = root.isSecureContext === false
-        ? '<div class="tl-hk-warn">Micro bloqué par le navigateur : cette page Jeedom n\'est pas en https. Ouvrez Jeedom en https, ou déclarez son adresse comme sûre (Chrome : chrome://flags, « Insecure origins treated as secure » ; Fully Kiosk : accès micro).</div>' : '';
+        ? '<div class="tl-hk-warn">Micro bloqué : la tablette affiche Jeedom en http. Ouvrez la page en https (https://adresse-de-jeedom/…, certificat local accepté ; Fully : « Ignore SSL errors »).</div>' : '';
       body.innerHTML = warn + '<iframe class="tl-hk-frame" allow="microphone; autoplay; screen-wake-lock" src="' + esc(full) + '"></iframe>' +
         '<div class="tl-hk-note">Écran blanc ? Acceptez une fois le certificat : <a href="' + esc(url) + '" target="_blank" rel="noopener">ouvrir la page Parler</a>, « Continuer », puis revenez ici.</div>';
       talk = UI.modal({ title: (t.title || 'Interphone') + ' — Parler', body: body, wide: true, buttons: [{ label: 'Fermer', click: function () { talk = null; } }] });
@@ -4076,6 +4078,314 @@
     var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
     return Math.ceil(((t - y0) / 86400000 + 1) / 7);
   }
+  /* ---- Repas (plugin repas) : semaine + recette / changer, ma journée, courses ---- */
+  var RP_URL = 'plugins/repas/core/ajax/repas.ajax.php';
+  function rpAjax(action, data) {
+    return new Promise(function (resolve, reject) {
+      var payload = Object.assign({ action: action }, data || {});
+      if (typeof root.JEEDOM_AJAX_TOKEN !== 'undefined') payload.jeedom_token = root.JEEDOM_AJAX_TOKEN;
+      var $ = root.jQuery;
+      if (!$) { reject(new Error('jQuery absent')); return; }
+      $.ajax({ type: 'POST', url: RP_URL, data: payload, dataType: 'json', global: false, cache: false,
+        success: function (r) { if (r && r.state === 'ok') resolve(r.result); else reject(new Error(r && /Aucune méthode/i.test(String(r.result)) ? 'Mettez à jour le plugin Repas (v11.6 ou plus récent)' : (r && r.result ? r.result : 'Erreur du plugin Repas'))); },
+        error: function (x, st, err) { reject(new Error(x && x.status === 404 ? 'Plugin Repas absent' : (err || st || 'Erreur réseau'))); } });
+    });
+  }
+  /** Données partagées par les tuiles Repas de la page (un seul appel), rechargées après chaque action. */
+  function rpLoad(p, force) {
+    var c = p.__rp || (p.__rp = { subs: [], data: null, pr: null, ts: 0 });
+    if (c.pr) return c.pr;
+    if (!force && c.data && Date.now() - c.ts < 15000) return Promise.resolve(c.data);
+    c.pr = rpAjax('tuile').then(function (d) {
+      c.data = d; c.ts = Date.now(); c.pr = null;
+      c.subs.forEach(function (f) { try { f(d); } catch (e) { if (root.console) console.error('[tuiles]', e); } });
+      return d;
+    }, function (e) { c.pr = null; c.subs.forEach(function (f) { try { f(null, e); } catch (x) {} }); throw e; });
+    return c.pr;
+  }
+  function rpAct(p, action, data, ok) {
+    return rpAjax(action, data).then(function (r) { if (ok) UI.toast(ok); return rpLoad(p, true).then(function () { return r; }); })
+      .catch(function (e) { UI.toast(e.message, 'error'); throw e; });
+  }
+  /** Taille des fenêtres Repas : % de la page (réglage de la tuile, 80 % par défaut). */
+  function rpFit(p) {
+    var v = p.__rp && isNum(p.__rp.popW) ? parseFloat(p.__rp.popW) : 80; v = Math.max(40, Math.min(100, v)) / 100;
+    // base = taille d'écran paramétrée de la page (largeur × hauteur × zoom), sinon la zone réellement occupée par les tuiles
+    var pw = 0, ph = 0, g = p.grid ? p.grid() : null, k = p.k || 1;
+    var cx = 0, cy = 0, te = p.__rp && p.__rp.tileEl;
+    var tr = te && te.isConnected ? te.getBoundingClientRect() : null;
+    if (tr && tr.width > 100) { pw = tr.width; ph = Math.max(tr.height, root.innerHeight * 0.6); cx = tr.left + tr.width / 2; }   // la tuile Repas sert de référence
+    else if (p.fixed && g && g.width > 0) { pw = g.width * k; ph = (g.height > 0 ? g.height : (p.pageEl ? p.pageEl.offsetHeight : 0)) * k; if (p.pageEl) { var pr = p.pageEl.getBoundingClientRect(); cx = pr.left + pw / 2; cy = pr.top + Math.min(ph, pr.height || ph) / 2; } }
+    else if (p.pageEl) {
+      var r = null;
+      [].forEach.call(p.pageEl.querySelectorAll('.tl-tile'), function (x) { var b = x.getBoundingClientRect(); if (b.width < 2) return; r = r ? { l: Math.min(r.l, b.left), r: Math.max(r.r, b.right), t: Math.min(r.t, b.top), b: Math.max(r.b, b.bottom) } : { l: b.left, r: b.right, t: b.top, b: b.bottom }; });
+      if (r) { pw = r.r - r.l; ph = r.b - r.t; cx = (r.l + r.r) / 2; cy = (r.t + r.b) / 2; }
+    }
+    return { w: v, h: Math.max(v, 0.8), pw: pw, ph: ph, cx: cx };
+  }
+  function rpNum(n) { var v = Math.round(parseFloat(n) * 100) / 100; return isNaN(v) ? '' : String(v).replace('.', ','); }
+  function rpQ(q, u) {
+    q = parseFloat(q);
+    if (isNaN(q)) return '';
+    if (u === 'g' && q >= 1000) return rpNum(Math.round(q / 100) / 10) + ' kg';
+    if (u === 'ml' && q >= 1000) return rpNum(Math.round(q / 100) / 10) + ' l';
+    return rpNum(q) + (u && u !== 'u' ? ' ' + u : '');
+  }
+  function rpIng(i) {
+    if (i.q === null || i.q === undefined) return esc(i.n);
+    var e = i.etat === 'cru' ? ' <small>(cru' + (i.q_cuit ? ', ≈ ' + rpNum(Math.round(i.q_cuit / 5) * 5) + ' g cuit' : '') + ')</small>' : (i.etat === 'cuit' ? ' <small>(cuit)</small>' : '');
+    return '<b>' + rpQ(i.q, i.u) + '</b> ' + esc(i.n) + e + (i.ig_de ? ' <small>(IG bas, au lieu de ' + esc(i.ig_de) + ')</small>' : '');
+  }
+  var RP_JOURS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'], RP_JOURSL = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  function rpDate(j) { return new Date(j + 'T12:00:00'); }
+  /** « Plat + accompagnement + … » : le plat principal, puis le reste. */
+  function rpSplit(n) { var a = String(n || '').split(/\s+\+\s+/); return [a[0] || '', a.slice(1).join(' + ')]; }
+  function rpKcal(s) { return s && s.nutri && isNum(s.nutri.kcal) && s.nutri.kcal > 0 ? Math.round(s.nutri.kcal) : null; }
+  /** Plats proposables pour un repas : mêmes règles que le panneau Repas. */
+  function rpChoix(d, moment, jour) {
+    var libre = function (j) { var x = rpDate(j).getDay(); return x === 0 || x === 6 || (d.feries || []).indexOf(j) >= 0; };
+    return (d.choix || []).filter(function (r) {
+      if (r.alertes || ['proteine', 'legume', 'feculent'].indexOf(r.type) >= 0) return false;
+      if (r[moment === 'soir' ? 'ecarts_soir' : 'ecarts_midi']) return false;
+      if (r.moment !== 'tous' && r.moment !== moment) return false;
+      if (moment === 'soir' && (d.riches || []).indexOf(r.proteine) >= 0) return false;
+      if (moment === 'midi' && (r.proteine === 'poisson_blanc' || r.proteine === 'fruits_de_mer')) return false;
+      if (moment === 'midi' && r.proteine === 'poisson_gras' && jour && !libre(jour)) return false;
+      if (r.froid && !parseInt(d.faitChaud, 10)) return false;
+      return true;
+    }).sort(function (a, b) { return (b.avis || 0) - (a.avis || 0) || String(a.nom).localeCompare(String(b.nom), 'fr'); });
+  }
+  /** Fenêtre d'un repas : recette (ingrédients pour les couverts + préparation) et Mangé / Changer / Choisir / J'aime. */
+  function rpRepas(p, jour, moment) {
+    var mdl = null;
+    var find = function (d) { return d && (d.semaine.slots || []).filter(function (x) { return x.jour === jour && x.moment === moment; })[0]; };
+    var body = el('div', 'tl-ml-pop');
+    var paint = function (d) {
+      var s = find(d);
+      if (!s) { body.innerHTML = '<div class="tl-ml-empty">Repas hors de la semaine affichée.</div>'; return; }
+      var dt = rpDate(jour), k = rpKcal(s);
+      var head = '<div class="tl-ml-ph"><span class="tl-ml-pm">' + RP_JOURSL[dt.getDay()] + ' ' + (moment === 'soir' ? 'soir' : 'midi') + '</span>' +
+        '<span>' + (s.enfant ? '👦 ' : '👤 ') + rpNum(s.couverts) + ' couvert' + (s.couverts > 1 ? 's' : '') + (k ? ' · ' + k + ' kcal' : '') + (s.temps ? ' · ⏱ ' + s.temps + ' min' : '') +
+        (s.pour_demain ? ' · 🥡 +' + s.pour_demain + ' gamelle' + (s.pour_demain > 1 ? 's' : '') : '') + (s.reste ? ' · 🥡 gamelle' : '') + (s.mange ? ' · <b class="tl-ml-ok">✓ mangé</b>' : '') + '</span></div>' +
+        '<div class="tl-ml-pn">' + esc(s.nom || 'Non planifié') + '</div>';
+      var rec = '';
+      if (s.reste) rec = '<div class="tl-ml-empty">Gamelle préparée' + (s.source_jour ? ' le ' + RP_JOURSL[rpDate(s.source_jour).getDay()] + ' soir' : '') + ' : rien à cuisiner.</div>';
+      else if (s.recette_id) {
+        rec = '<div class="tl-ml-rec"><div><div class="tl-ml-lb">Ingrédients (' + rpNum(s.couverts) + ' couvert' + (s.couverts > 1 ? 's' : '') + ')</div><ul class="tl-ml-ing">' +
+          (s.lignes || []).map(function (i) { return '<li>' + rpIng(i) + '</li>'; }).join('') + '</ul></div>' +
+          '<div><div class="tl-ml-lb">Préparation</div><div class="tl-ml-et">' + esc(s.etapes || '—') + '</div></div></div>';
+      } else rec = '<div class="tl-ml-empty">' + (s.nom ? 'Pas de recette pour ce repas.' : 'Aucun plat prévu : choisissez-en un.') + '</div>';
+      var btn = '<div class="tl-ml-btns">' +
+        (s.recette_id || s.reste ? (s.mange ? '<button type="button" class="tl-ml-b tl-ml-undo" data-a="annuler">↶ Pas mangé</button>' : '<button type="button" class="tl-ml-b tl-ml-eat" data-a="valider">✓ Mangé</button>') : '') +
+        (!s.mange ? '<button type="button" class="tl-ml-b tl-ml-chg" data-a="changer">↻ Changer</button><button type="button" class="tl-ml-b tl-ml-pick" data-a="choisir">☰ Choisir un plat</button>' : '') +
+        (s.recette_id ? '<button type="button" class="tl-ml-b tl-ml-like' + (s.avis > 0 ? ' on' : '') + '" data-a="like">👍</button>' : '') + '</div>';
+      body.innerHTML = head + '<div class="tl-ml-scroll">' + rec + '</div>' + btn;
+      body.querySelectorAll('[data-a]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var a = b.getAttribute('data-a');
+          if (a === 'valider' || a === 'annuler') rpAct(p, a, { jour: jour, moment: moment }, a === 'valider' ? 'Bon appétit !' : 'Repas remis à manger');
+          else if (a === 'changer') rpAct(p, 'changer', { jour: jour, moment: moment }).then(function (nom) { if (nom) UI.toast('Nouveau plat : ' + nom); });
+          else if (a === 'like') rpAct(p, 'avisRecette', { id: s.recette_id, avis: s.avis > 0 ? 0 : 1 }, s.avis > 0 ? 'Retirée des recettes aimées' : 'Ajoutée aux recettes aimées 👍');
+          else if (a === 'choisir') rpPick(p, d, jour, moment);
+        });
+      });
+    };
+    var c = p.__rp || { subs: [] };
+    var sub = function (d) { if (d && mdl) paint(d); };
+    (p.__rp = c).subs.push(sub);
+    mdl = UI.modal({ body: body, wide: true, cls: 'tl-ml-modal', fitPage: rpFit(p), onClose: function () { var i = c.subs.indexOf(sub); if (i >= 0) c.subs.splice(i, 1); mdl = null; } });
+    if (c.data) paint(c.data); else body.innerHTML = '<div class="tl-ml-empty">Chargement…</div>';
+    rpLoad(p).then(sub, function (e) { body.innerHTML = '<div class="tl-ml-empty">' + esc(e.message) + '</div>'; });
+  }
+  function rpPick(p, d, jour, moment) {
+    var list = rpChoix(d, moment, jour), body = el('div', 'tl-ml-picks'), mdl;
+    body.innerHTML = '<input type="search" class="tl-ml-q" placeholder="Rechercher un plat…">' + '<div class="tl-ml-pl"></div>';
+    var pl = body.querySelector('.tl-ml-pl');
+    var draw = function (q) {
+      q = String(q || '').toLowerCase();
+      pl.innerHTML = list.filter(function (r) { return !q || r.nom.toLowerCase().indexOf(q) >= 0; }).map(function (r) {
+        return '<button type="button" data-id="' + r.id + '">' + (r.avis > 0 ? '♥ ' : '') + (r.type === 'assemblage' ? '🧩 ' : '') + esc(r.nom) + '</button>';
+      }).join('') || '<div class="tl-ml-empty">Aucun plat compatible.</div>';
+    };
+    draw('');
+    body.querySelector('.tl-ml-q').addEventListener('input', function (e) { draw(e.target.value); });
+    pl.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-id]');
+      if (!b) return;
+      rpAct(p, 'setMenu', { jour: jour, moment: moment, recette_id: b.getAttribute('data-id') }, 'Plat changé').then(function () { if (mdl) mdl.close(); });
+    });
+    mdl = UI.modal({ title: 'Choisir un plat · ' + RP_JOURSL[rpDate(jour).getDay()] + ' ' + moment, body: body, wide: true, cls: 'tl-ml-modal', fitPage: rpFit(p) });
+  }
+  /** Liste de courses par rayon ; un appui sur un article demande la quantité vraiment achetée. */
+  function rpCourses(p) {
+    var body = el('div', 'tl-ml-co'), mdl, hide = false;
+    try { hide = localStorage.getItem('tl-ml-hide') === '1'; } catch (e) {}
+    var paint = function (d) {
+      var it = (d.courses && d.courses.items) || [], par = {}, ordre = [];
+      it.forEach(function (x) { if (!par[x.rayon]) { par[x.rayon] = []; ordre.push(x.rayon); } par[x.rayon].push(x); });
+      var nb = it.filter(function (x) { return !parseInt(x.coche, 10); }).length;
+      body.innerHTML = '<div class="tl-ml-coh"><span>' + nb + ' à acheter · ' + (it.length - nb) + ' déjà pris</span><button type="button" class="tl-ml-hide' + (hide ? ' on' : '') + '">' + (hide ? '👁 Tout afficher' : '👁 Masquer les cochés') + '</button></div>' +
+        (it.length ? '<div class="tl-ml-cog">' + ordre.map(function (r) {
+          var rows = par[r].filter(function (x) { return !hide || !parseInt(x.coche, 10); });
+          if (!rows.length) return '';
+          return '<div class="tl-ml-ray"><div class="tl-ml-lb">' + esc(r) + '</div>' + rows.map(function (x) {
+            var c = parseInt(x.coche, 10) === 1, q = x.quantite !== null ? rpQ(x.quantite, x.unite) : '';
+            var pk = x.cond_q && parseFloat(x.cond_q) > 0 ? ' · 📦 ' + (parseInt(x.paquets, 10) > 1 ? x.paquets + ' × ' : '') + rpQ(x.cond_q, x.unite) : '';
+            return '<button type="button" class="tl-ml-it' + (c ? ' on' : '') + '" data-id="' + x.id + '"><i>' + (c ? '✓' : '') + '</i><span>' + esc(x.nom) + '<small>' + q + pk + (c && x.stock_q ? ' · ' + rpQ(x.stock_q, x.unite) + ' au frigo' : '') + '</small></span></button>';
+          }).join('') + '</div>';
+        }).join('') + '</div>' : '<div class="tl-ml-empty">Pas encore de liste : elle se crée avec le menu de la semaine (panneau Repas).</div>');
+      body.querySelector('.tl-ml-hide').addEventListener('click', function () { hide = !hide; try { localStorage.setItem('tl-ml-hide', hide ? '1' : '0'); } catch (e) {} paint(d); });
+      body.querySelectorAll('.tl-ml-it').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var x = it.filter(function (y) { return String(y.id) === b.getAttribute('data-id'); })[0];
+          if (!x) return;
+          if (parseInt(x.coche, 10)) UI.confirm('Décocher « ' + x.nom + ' » ? (retiré du frigo)', function () { rpAct(p, 'decocher', { id: x.id }); });
+          else rpQty(p, x);
+        });
+      });
+    };
+    var c = p.__rp || { subs: [] };
+    var sub = function (d) { if (d && mdl) paint(d); };
+    (p.__rp = c).subs.push(sub);
+    mdl = UI.modal({ title: '🛒 Liste de courses', body: body, wide: true, cls: 'tl-ml-modal tl-ml-modal-co', fitPage: rpFit(p), onClose: function () { var i = c.subs.indexOf(sub); if (i >= 0) c.subs.splice(i, 1); mdl = null; } });
+    if (c.data) paint(c.data); else body.innerHTML = '<div class="tl-ml-empty">Chargement…</div>';
+    rpLoad(p, true).then(sub, function (e) { body.innerHTML = '<div class="tl-ml-empty">' + esc(e.message) + '</div>'; });
+  }
+  function rpQty(p, x) {
+    var u0 = x.unite || 'u', units = u0 === 'g' ? ['g', 'kg'] : (u0 === 'ml' ? ['ml', 'l'] : [u0]);
+    var prevu = x.achat_q !== null && x.achat_q !== undefined && parseFloat(x.achat_q) > 0 ? parseFloat(x.achat_q) : (x.quantite !== null ? parseFloat(x.quantite) : 1);
+    var v = prevu, u = u0;
+    var step = function () { return u === 'g' || u === 'ml' ? (v >= 1000 ? 100 : 50) : (u === 'kg' || u === 'l' ? 0.1 : 1); };
+    var presets = u0 === 'g' ? [250, 500, 750, 1000] : (u0 === 'ml' ? [250, 500, 1000] : [1, 2, 3, 4, 6]);
+    var body = el('div', 'tl-ml-qty');
+    body.innerHTML = '<div class="tl-ml-qn">' + esc(x.nom) + '</div><div class="tl-ml-qs">' + esc(x.rayon || '') + ' · prévu : ' + (x.quantite !== null ? rpQ(x.quantite, u0) : '—') + (x.pour ? ' · pour : ' + esc(x.pour) : '') + '</div>' +
+      '<div class="tl-ml-qr"><button type="button" class="tl-ml-qb" data-d="-1">−</button><input type="number" inputmode="decimal" step="any" min="0" class="tl-ml-qv"><button type="button" class="tl-ml-qb" data-d="1">+</button></div>' +
+      '<div class="tl-ml-qu">' + units.map(function (y) { return '<button type="button" data-u="' + y + '">' + (y === 'u' ? 'pièce' : y) + '</button>'; }).join('') + '</div>' +
+      '<div class="tl-ml-qp"><button type="button" data-p="' + prevu + '">= prévu (' + rpQ(prevu, u0) + ')</button>' + presets.map(function (y) { return '<button type="button" data-p="' + y + '">' + rpQ(y, u0) + '</button>'; }).join('') + '</div>' +
+      '<div class="tl-ml-qi"></div>';
+    var inp = body.querySelector('.tl-ml-qv'), info = body.querySelector('.tl-ml-qi');
+    var paint = function () {
+      inp.value = String(Math.round(v * 100) / 100);
+      body.querySelectorAll('[data-u]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-u') === u); });
+      var base = u === 'kg' || u === 'l' ? v * 1000 : v, need = x.quantite !== null ? parseFloat(x.quantite) : null;
+      info.innerHTML = '➜ Au frigo : <b>' + rpQ(base, u0) + '</b>' + (need !== null && base - need > 0.5 ? ' · <span class="tl-ml-ok">' + rpQ(base - need, u0) + ' en plus</span> après la semaine' : '') + (need !== null && need - base > 0.5 ? ' · <span class="tl-ml-warn">il manque ' + rpQ(need - base, u0) + '</span>' : '');
+    };
+    body.querySelectorAll('.tl-ml-qb').forEach(function (b) { b.addEventListener('click', function () { v = Math.max(0, Math.round((v + step() * parseFloat(b.getAttribute('data-d'))) * 100) / 100); paint(); }); });
+    body.querySelectorAll('[data-u]').forEach(function (b) { b.addEventListener('click', function () { var nu = b.getAttribute('data-u'); if (nu === u) return; if (nu === 'kg' || nu === 'l') v = v / 1000; else if (u === 'kg' || u === 'l') v = v * 1000; u = nu; paint(); }); });
+    body.querySelectorAll('[data-p]').forEach(function (b) { b.addEventListener('click', function () { v = parseFloat(b.getAttribute('data-p')); u = u0; paint(); }); });
+    inp.addEventListener('input', function () { var n = parseFloat(String(inp.value).replace(',', '.')); if (!isNaN(n)) { v = n; var keep = inp.value; paint(); inp.value = keep; } });
+    paint();
+    UI.modal({ title: '🛒 Acheté', body: body, cls: 'tl-ml-modal tl-ml-modal-q', fitPage: Object.assign(rpFit(p), { w: 0.45 }), buttons: [{ label: 'Annuler' }, { label: '✓ Acheté', primary: true, click: function () {
+      if (!(v > 0)) { UI.toast('Quantité ?', 'error'); return false; }
+      rpAct(p, 'cocher', { id: x.id, achat: v, achat_u: u }, x.nom + ' : au frigo');
+    } }] });
+  }
+  R.repas = function (p, t, api) {
+    var style = t.rpStyle || 'complet';
+    api.el.classList.add('tl-ml-tile', 'tl-ml-' + style);
+    var box = el('div', 'tl-ml');
+    box.setAttribute('lang', 'fr');   // césure des mots longs en français
+    api.body.appendChild(box);
+    var last = null;
+    var paintSem = function (d, out) {
+      var sl = d.semaine.slots || [], jours = [];
+      sl.forEach(function (s) { if (jours.indexOf(s.jour) < 0) jours.push(s.jour); });
+      var get = function (j, m) { return sl.filter(function (s) { return s.jour === j && s.moment === m; })[0]; };
+      var nb = d.courses ? d.courses.restants : 0, a = rpDate(d.semaine.debut), b = rpDate(d.semaine.fin);
+      var h = '<div class="tl-ml-top"><span class="tl-ml-wk">Du ' + RP_JOURSL[a.getDay()] + ' ' + a.getDate() + ' au ' + RP_JOURSL[b.getDay()] + ' ' + b.getDate() + '</span>' +
+        (t.rpCourses !== false ? '<button type="button" class="tl-ml-cbtn">🛒 Courses' + (nb ? ' <em>' + nb + '</em>' : '') + '</button>' : '') + '</div>';
+      h += '<div class="tl-ml-grid" style="--rp-n:' + jours.length + '"><div></div>' + jours.map(function (j) {
+        var dt = rpDate(j);
+        return '<div class="tl-ml-dh' + (j === d.aujourdhui ? ' today' : '') + '">' + RP_JOURS[dt.getDay()] + '<b>' + dt.getDate() + '</b></div>';
+      }).join('');
+      ['midi', 'soir'].forEach(function (m) {
+        h += '<div class="tl-ml-mh">' + (m === 'midi' ? 'Midi' : 'Soir') + '</div>';
+        jours.forEach(function (j) {
+          var s = get(j, m);
+          if (!s) { h += '<div class="tl-ml-c none"></div>'; return; }
+          var k = rpKcal(s);
+          h += '<button type="button" class="tl-ml-c' + (s.mange ? ' done' : '') + (j === d.aujourdhui ? ' today' : '') + (s.passe && !s.mange ? ' past' : '') + (!s.nom ? ' empty' : '') + '" data-j="' + j + '" data-m="' + m + '">' +
+            '<span class="tl-ml-ic">' + (s.mange ? '✓' : '') + (s.reste || s.pour_demain ? '🥡' : '') + (s.enfant ? '👦' : '') + (s.plaisir ? '🎉' : '') + '</span>' +
+            (s.nom ? (function (sp) { return '<span class="tl-ml-n"><b>' + esc(sp[0]) + '</b>' + '' + '</span>'; })(rpSplit(s.nom)) : '<span class="tl-ml-n tl-ml-add">+ choisir</span>') + (k ? '<small>' + k + ' kcal</small>' : '') + '</button>';
+        });
+      });
+      h += '</div>';
+      if (t.rpStats !== false) {
+        var w = d.semaine;
+        h += '<div class="tl-ml-st">' + (w.moyenne_kcal ? '<span>Moyenne <b>' + w.moyenne_kcal + ' kcal</b> / jour</span>' : '') + '<span>Œufs <b' + (w.oeufs > w.max_oeufs ? ' class="tl-ml-warn"' : '') + '>' + w.oeufs + '</b> / ' + w.max_oeufs + '</span><span>Protéines riches le midi <b' + (w.riches > w.max_riches ? ' class="tl-ml-warn"' : '') + '>' + w.riches + '</b> / ' + w.max_riches + '</span>' +
+          (w.alertes && w.alertes.length ? '<span class="tl-ml-warn" title="' + esc(w.alertes.join('\n')) + '">⚠ ' + w.alertes.length + ' alerte' + (w.alertes.length > 1 ? 's' : '') + '</span>' : '') + '</div>';
+      }
+      out.innerHTML = h;
+    };
+    var paintJour = function (d, out) {
+      var sl = d.semaine.slots || [], j = d.aujourdhui, nowH = new Date().getHours() + new Date().getMinutes() / 60;
+      var get = function (jj, m) { return sl.filter(function (s) { return s.jour === jj && s.moment === m; })[0]; };
+      var mi = get(j, 'midi'), so = get(j, 'soir'), co = (d.jour && d.jour.collations) || [];
+      // prochain repas : midi s'il n'est pas mangé et avant 15 h, sinon soir
+      var next = mi && !mi.mange && nowH < 15 ? 'midi' : (so && !so.mange ? 'soir' : null);
+      var mangeK = 0;
+      var row = function (ico, lab, nom, k, cls, data) { return '<' + (data ? 'button type="button" ' + data : 'div') + ' class="tl-ml-jr ' + (cls || '') + '"><i>' + ico + '</i><span class="tl-ml-jt"><span class="tl-ml-jl">' + lab + '</span><span class="tl-ml-jn">' + esc(nom || '—') + '</span></span>' + (k ? '<em>' + k + '<small> kcal</small></em>' : '') + '</' + (data ? 'button' : 'div') + '>'; };
+      var cRow = function (c, heure) { var pass = nowH >= heure; if (pass && c.kcal) mangeK += c.kcal; return row(pass ? '✓' : '○', c.label, c.texte, c.kcal ? Math.round(c.kcal) : '', pass ? 'ok' : ''); };
+      var mRow = function (s, m) {
+        if (!s) return '';
+        var k = rpKcal(s); if (s.mange && k) mangeK += k;
+        return row(s.mange ? '✓' : (next === m ? '➜' : '○'), m === 'midi' ? 'Midi' : 'Ce soir', (s.reste || s.pour_demain ? '🥡 ' : '') + (s.enfant ? '👦 ' : '') + rpSplit(s.nom)[0], k || '', s.mange ? 'ok' : (next === m ? 'next' : ''), 'data-j="' + j + '" data-m="' + m + '"');
+      };
+      var h = '<div class="tl-ml-jrs">' + (co[0] ? cRow(co[0], 11) : '') + mRow(mi, 'midi') + (co[1] ? cRow(co[1], 17) : '') + mRow(so, 'soir') + '</div>';
+      var n = d.jour && d.jour.nutri;
+      h += '<div class="tl-ml-kc">';
+      if (n && n.kcal) {
+        var pc = Math.max(0, Math.min(100, mangeK / n.kcal * 100));
+        h += '<div class="tl-ml-kh"><b>Calories du jour</b><span><b class="tl-ml-or">' + Math.round(mangeK).toLocaleString('fr-FR') + '</b> / ' + Math.round(n.kcal).toLocaleString('fr-FR') + ' kcal</span></div><div class="tl-ml-bar"><i style="width:' + pc + '%"></i></div>';
+        if (t.rpMacros !== false) {
+          var tot = Math.max(1, n.proteines + n.glucides + n.lipides);
+          h += '<div class="tl-ml-mac">' + [['Protéines', n.proteines, '#4fc3f7'], ['Glucides', n.glucides, '#ce93d8'], ['Lipides', n.lipides, '#ffb74d'], ['Fibres', n.fibres, '#7ee081']].map(function (x) {
+            var w = x[0] === 'Fibres' ? Math.min(100, x[1] / 35 * 100) : x[1] / tot * 100;
+            return '<div><span>' + x[0] + '</span><b>' + Math.round(x[1]) + ' g</b><div class="tl-ml-bar sm"><i style="width:' + w + '%;background:' + x[2] + '"></i></div></div>';
+          }).join('') + '</div>';
+        }
+      }
+      var dm = new Date(rpDate(j).getTime() + 86400000), dj = dm.getFullYear() + '-' + pad(dm.getMonth() + 1) + '-' + pad(dm.getDate());
+      var dmi = get(dj, 'midi'), dso = get(dj, 'soir');
+      if (t.rpDemain !== false && (dmi || dso)) h += '<div class="tl-ml-dm">Demain : <span>' + [dmi, dso].filter(Boolean).map(function (s) { return (s.reste || s.pour_demain ? '🥡 ' : '') + (s.enfant ? '👦 ' : '') + esc(rpSplit(s.nom)[0] || '—'); }).join(' · ') + '</span></div>';
+      h += '</div>';
+      out.innerHTML = h;
+    };
+    var paint = function (d, err) {
+      if (!d) { box.innerHTML = '<div class="tl-ml-empty">' + esc(err ? err.message : 'Chargement…') + '</div>'; return; }
+      last = d;
+      if (style === 'journee') paintJour(d, box);
+      else if (style === 'complet') {
+        // semaine à gauche, « Ma journée » à droite, dans la même tuile
+        if (!box.querySelector('.tl-ml-L')) box.innerHTML = '<div class="tl-ml-L tl-ml"></div><div class="tl-ml-R"><div class="tl-ml-rt">Ma journée</div><div class="tl-ml-RB"></div></div>';
+        paintSem(d, box.querySelector('.tl-ml-L'));
+        paintJour(d, box.querySelector('.tl-ml-RB'));
+      } else paintSem(d, box);
+    };
+    box.addEventListener('click', function (e) {
+      if (p.opts.edit) return;
+      var c = e.target.closest('[data-j]');
+      if (c) { e.stopPropagation(); rpRepas(p, c.getAttribute('data-j'), c.getAttribute('data-m')); return; }
+      if (e.target.closest('.tl-ml-cbtn')) { e.stopPropagation(); rpCourses(p); }
+    });
+    var c = p.__rp || (p.__rp = { subs: [], data: null, pr: null, ts: 0 });
+    c.subs.push(paint);
+    if (isNum(t.rpPopW)) c.popW = parseFloat(t.rpPopW);
+    if (!c.tileEl || !c.tileEl.isConnected) c.tileEl = api.el;
+    if (p.opts.edit) {
+      rpLoad(p).catch(function (e) { paint(null, e); });
+    } else {
+      rpLoad(p).catch(function (e) { paint(null, e); });
+      p.timers.push(setInterval(function () { if (!document.hidden) rpLoad(p, true).catch(function () {}); }, 5 * 60000));
+    }
+    var deb = null;
+    return function (id) {
+      if (id === undefined) { if (last) paint(last); return; }
+      clearTimeout(deb);
+      deb = setTimeout(function () { rpLoad(p, true).catch(function () {}); }, 600);   // une info Repas a changé : on relit
+    };
+  };
+
   R.bonspoints = function (p, t, api) {
     var style = t.bpStyle || 'grande';
     api.el.classList.add('tl-bp-tile');
