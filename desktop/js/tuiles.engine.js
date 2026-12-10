@@ -7,7 +7,7 @@
   'use strict';
   if (root.Tuiles && root.Tuiles.version) return;
 
-  var VERSION = '1.82.1';
+  var VERSION = '1.82.2';
   var AJAX_URL = 'plugins/tuiles/core/ajax/tuiles.ajax.php';
   var PROXY_URL = 'plugins/tuiles/core/php/camProxy.php';
   var TOKENS = ['ok', 'warn', 'alert', 'info', 'neutral', 'on', 'off', 'text', 'title'];
@@ -6524,8 +6524,8 @@
       '<text class="fx-gv n" x="140" y="' + (GY + 16) + '" text-anchor="middle" fill="#7fd6ff" font-size="32"></text><text class="fx-gs" x="140" y="' + (GY + 40) + '" text-anchor="middle" font-size="13"></text></g>' +
       '<g class="fx-home"><circle cx="' + GX + '" cy="' + GY + '" r="88" fill="#0b181a" stroke="#26c6da" stroke-width="5"/><text x="' + GX + '" y="' + (GY - 34) + '" text-anchor="middle" font-size="26">🏠</text>' +
       '<text class="fx-hv n" x="' + GX + '" y="' + (GY + 18) + '" text-anchor="middle" fill="#fff" font-size="48"></text><text class="fx-hs" x="' + GX + '" y="' + (GY + 48) + '" text-anchor="middle" fill="#ffc233" font-size="14"></text></g>' +
-      '<g class="fx-bat"><circle cx="' + GX + '" cy="' + (GY + 200) + '" r="56" fill="none" stroke="#1b1f26" stroke-width="10"/><circle class="fx-br" cx="' + GX + '" cy="' + (GY + 200) + '" r="56" fill="none" stroke="#7ee081" stroke-width="10" stroke-dasharray="0 400" transform="rotate(-90 ' + GX + ' ' + (GY + 200) + ')" stroke-linecap="round"/>' +
-      '<text class="fx-bv n" x="' + GX + '" y="' + (GY + 208) + '" text-anchor="middle" fill="#a6f0a8" font-size="32"></text><text class="fx-bs" x="' + GX + '" y="' + (GY + 230) + '" text-anchor="middle" fill="#7ee081" font-size="13"></text></g>';
+      '<g class="fx-bat"><circle cx="' + GX + '" cy="' + (GY + 230) + '" r="50" fill="none" stroke="#1b1f26" stroke-width="10"/><circle class="fx-br" cx="' + GX + '" cy="' + (GY + 230) + '" r="50" fill="none" stroke="#7ee081" stroke-width="10" stroke-dasharray="0 400" transform="rotate(-90 ' + GX + ' ' + (GY + 230) + ')" stroke-linecap="round"/>' +
+      '<text class="fx-bv n" x="' + GX + '" y="' + (GY + 238) + '" text-anchor="middle" fill="#a6f0a8" font-size="30"></text><text class="fx-bs" x="' + GX + '" y="' + (GY + 258) + '" text-anchor="middle" fill="#7ee081" font-size="12"></text></g>';
     svg.innerHTML = s;
     cv.appendChild(svg);
     var q = function (c) { return svg.querySelector(c); };
@@ -6622,7 +6622,7 @@
       var su = house > 0 ? Math.round(100 * Math.min(sol, house) / house) : 0, bu = house > 0 ? Math.round(100 * Math.max(0, Math.min(-S.bat, house - Math.min(sol, house))) / house) : 0;
       q('.fx-hs').textContent = (su ? '☀ ' + su + ' %' : '') + (su && bu ? ' · ' : '') + (bu ? '🔋 ' + bu + ' %' : '') + (!su && !bu ? (S.grid > 0 ? '⚡ réseau' : '') : '');
       // batterie
-      if (soc !== null) { q('.fx-br').setAttribute('stroke-dasharray', (2 * Math.PI * 56 * Math.max(0, Math.min(100, soc)) / 100).toFixed(1) + ' 400'); q('.fx-bv').innerHTML = Math.round(soc) + '<tspan font-size="15" fill="#6aa86c" dx="2">%</tspan>'; }
+      if (soc !== null) { q('.fx-br').setAttribute('stroke-dasharray', (2 * Math.PI * 50 * Math.max(0, Math.min(100, soc)) / 100).toFixed(1) + ' 400'); q('.fx-bv').innerHTML = Math.round(soc) + '<tspan font-size="15" fill="#6aa86c" dx="2">%</tspan>'; }
       else { q('.fx-bv').textContent = ''; }
       q('.fx-bs').textContent = S.bat === 0 ? 'en veille' : (S.bat > 0 ? '▲ ' : '▼ ') + fxPow(S.bat).v + ' ' + fxPow(S.bat).u;
       // appareils
@@ -6686,7 +6686,7 @@
       var o = '';
       if (pv.length || cleanId(t.cmdSol)) o += fl('sol', S.sx, S.sy + 62, GX, GY - 88, '#ffb000', S.day && S.sol > 20 ? S.sol : 0);
       if (cleanId(t.cmdGrid)) o += fl('grid', 202, GY, GX - 88, GY, '#4fc3f7', S.grid);
-      if (cleanId(t.cmdSoc) || cleanId(t.cmdBat)) o += fl('bat', GX, GY + 144, GX, GY + 88, '#7ee081', -S.bat);
+      if (cleanId(t.cmdSoc) || cleanId(t.cmdBat)) o += fl('bat', GX, GY + 174, GX, GY + 88, '#7ee081', -S.bat);
       if (eqs.length) o += fl('eq', GX + 88, GY, 790, GY, '#26c6da', S.house);
       flows.innerHTML = o;
     };
