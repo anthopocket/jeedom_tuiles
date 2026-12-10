@@ -7,7 +7,7 @@
   'use strict';
   if (root.Tuiles && root.Tuiles.version) return;
 
-  var VERSION = '1.82.0';
+  var VERSION = '1.82.1';
   var AJAX_URL = 'plugins/tuiles/core/ajax/tuiles.ajax.php';
   var PROXY_URL = 'plugins/tuiles/core/php/camProxy.php';
   var TOKENS = ['ok', 'warn', 'alert', 'info', 'neutral', 'on', 'off', 'text', 'title'];
@@ -6681,7 +6681,7 @@
     var tick = function () {
       if (document.hidden) return;
       var now = Date.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
-      var adv = function (k, w) { ph[k] = ((ph[k] || 0) + dt * (40 + Math.abs(w) / 1000 * 90)) % 34; };
+      var adv = function (k, w) { ph[k] = ((ph[k] || 0) + dt * Math.min(60, 12 + Math.abs(w) / 1000 * 16)) % 34; };
       adv('sol', S.sol); adv('grid', S.grid); adv('bat', S.bat); adv('eq', S.house);
       var o = '';
       if (pv.length || cleanId(t.cmdSol)) o += fl('sol', S.sx, S.sy + 62, GX, GY - 88, '#ffb000', S.day && S.sol > 20 ? S.sol : 0);
