@@ -27,6 +27,7 @@
       vigieau: 'VigiEau (restrictions d\'eau)'
     }],
     ['Énergie', {
+      flux: 'Schéma énergie (soleil, réseau, maison, batterie, appareils)',
       kpi: 'Chiffre clé (grosse valeur + petite ligne)',
       batterie2: 'Batterie (charge, autonomie, Marche / Arrêt)',
       bilanjour: 'Bilan énergie du jour',
@@ -247,6 +248,21 @@
       { k: 'labelOn', l: 'Texte bouton Marche', ph: 'Marche' }, { k: 'labelOff', l: 'Texte bouton Arrêt', ph: 'Arrêt' },
       { k: 'confirmOff', l: 'Confirmation avant Arrêt', ph: 'Arrêter la batterie ?' },
       { k: 'details', l: 'Courbe au toucher', f: 'sel', o: { '': 'Oui', non: 'Non' } }],
+    flux: [{ k: 'kpiLines', l: 'Petites tuiles du haut (1 à 8)', f: 'lines', schema: 'fxk' },
+      { k: 'cmdSol', l: 'Soleil : puissance totale (W)', f: 'cmd', filter: C_INFO, help: 'Vide = somme des micro-onduleurs.' },
+      { k: 'pvLines', l: 'Micro-onduleurs / panneaux (jauges : la 1re moitié à gauche, la 2e à droite)', f: 'lines', schema: 'fxpv' },
+      { k: 'cmdLever', l: 'Heure de lever du soleil (ex. Héliotrope)', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdCoucher', l: 'Heure de coucher du soleil', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdGrid', l: 'Réseau : puissance (W)', f: 'cmd', filter: C_INFO },
+      { k: 'gridInvert', l: 'Inverser le sens du réseau', f: 'check', help: 'Par défaut : positif = achat, négatif = revente. Cochez si c\'est l\'inverse.', show: function (t) { return !!t.cmdGrid; } },
+      { k: 'gridTol', l: 'Tolérance « autonome » (W)', f: 'num', ph: '50', show: function (t) { return !!t.cmdGrid; } },
+      { k: 'cmdHouse', l: 'Maison : consommation (W)', f: 'cmd', filter: C_INFO, help: 'Vide = calculée (solaire + réseau − batterie).' },
+      { k: 'cmdSoc', l: 'Batterie : charge (%)', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdBat', l: 'Batterie : puissance (W)', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'batInvert', l: 'Inverser le sens de la batterie', f: 'check', help: 'Par défaut : positif = charge, négatif = décharge.', show: function (t) { return !!t.cmdBat; } },
+      { k: 'eqLines', l: 'Appareils (compteurs) : seuls ceux qui consomment s\'affichent', f: 'lines', schema: 'fxeq' },
+      { k: 'eqMin', l: 'Afficher un appareil à partir de (W)', f: 'num', ph: '5' },
+      { k: 'eqSigned', l: 'Compteurs : garder le signe (sinon valeur sans signe)', f: 'check' }],
     bilanjour: [{ k: 'cmdProd', l: 'Production', f: 'cmd', filter: C_INFO }, { k: 'cmdProdCum', l: '↳ compteur cumulé (total)', f: 'check', help: 'Coché : la valeur du jour = valeur actuelle − valeur à minuit (historique Jeedom, commande historisée conseillée).', show: function (t) { return !!t.cmdProd; } },
       { k: 'cmdForecast', l: 'Prévision du jour (option)', f: 'cmd', filter: C_INFO },
       { k: 'consoCalc', l: 'Consommation', f: 'sel', o: { '': 'Une info', calc: 'Calculée : production + achat − revente − charge + décharge batterie' }, rebuild: true },
@@ -676,6 +692,32 @@
     { k: 'warn', l: 'Seuil orange', f: 'num', show: function (l) { return l.dir !== 'ok' && l.dir !== 'none'; } },
     { k: 'err', l: 'Seuil rouge', f: 'num', show: function (l) { return l.dir !== 'ok' && l.dir !== 'none'; } },
     { k: 'max', l: 'Maximum de la barre (0 = pas de barre)', f: 'num', ph: '100', show: function (l) { return l.dir !== 'ok' && l.dir !== 'none'; } }
+  ];
+  var FXK_SCHEMA = [
+    { k: 'kind', l: 'Type', f: 'sel', o: { '': 'Valeur d\'une info', ratio: 'Valeur / valeur (ex. produit / prévu)', auto: 'Autonomie % (1 − acheté ÷ conso)' }, rebuild: true },
+    { k: 'label', l: 'Titre', ph: 'ex. Revendu' },
+    { k: 'icon', l: 'Icône', f: 'icon' },
+    { k: 'color', l: 'Couleur', f: 'color', ph: '#ffc233' },
+    { k: 'cmdInfo', l: 'Info', f: 'cmd', filter: C_INFO, help: 'Autonomie : la consommation du jour.' },
+    { k: 'cum', l: '↳ compteur cumulé : afficher la valeur du jour', f: 'check', help: 'Valeur actuelle − valeur à minuit (commande historisée conseillée).' },
+    { k: 'cmdInfo2', l: 'Info 2', f: 'cmd', filter: C_INFO, help: 'Ratio : le dénominateur (ex. prévu). Autonomie : l\'énergie achetée.', show: function (l) { return l.kind === 'ratio' || l.kind === 'auto'; } },
+    { k: 'cum2', l: '↳ info 2 : compteur cumulé', f: 'check', show: function (l) { return l.kind === 'ratio' || l.kind === 'auto'; } },
+    { k: 'k1000', l: 'Diviser par 1000 (ex. Wh → kWh)', f: 'check', help: 'Inutile si l\'unité de la commande est « Wh » : la conversion est automatique.' },
+    { k: 'unit', l: 'Unité', ph: 'kWh', show: function (l) { return l.kind !== 'auto'; } },
+    { k: 'decimals', l: 'Décimales', f: 'num', ph: '1' },
+    { k: 'cmdSub', l: 'Petite ligne : info (option)', f: 'cmd', filter: C_INFO },
+    { k: 'subLabel', l: 'Petite ligne : texte avant', ph: 'ex. hier', show: function (l) { return !!l.cmdSub; } },
+    { k: 'subUnit', l: 'Petite ligne : unité', ph: 'kWh', show: function (l) { return !!l.cmdSub; } }
+  ];
+  var FXPV_SCHEMA = [
+    { k: 'label', l: 'Nom court', ph: 'E↑' },
+    { k: 'cmdInfo', l: 'Puissance (W)', f: 'cmd', filter: C_INFO },
+    { k: 'max', l: 'Puissance max (jauge pleine)', f: 'num', ph: '600' }
+  ];
+  var FXEQ_SCHEMA = [
+    { k: 'label', l: 'Nom' },
+    { k: 'icon', l: 'Icône', f: 'icon' },
+    { k: 'cmdInfo', l: 'Puissance (W)', f: 'cmd', filter: C_INFO }
   ];
   var OUV_LINE_SCHEMA = [
     { k: 'kind', l: 'Type', f: 'sel', o: { fenetre: 'Fenêtre', fenetre2: 'Fenêtre 2 vantaux (2 contacts)', baie: 'Baie coulissante (1 ou 2 contacts)', porte: 'Porte', hublot: 'Hublot', portail: 'Portail', garage: 'Porte de garage', title: 'Titre de groupe (RDC, Étage…)' }, keep: true, rebuild: true },
@@ -1499,7 +1541,10 @@
         ctrl = thresholdsField(obj, onChange, f.k, f.base);
         break;
       case 'lines':
-        ctrl = f.schema === 'vm' ? linesField(obj, onChange, { key: f.k, schema: VM_LINE_SCHEMA, add: { label: '', dir: '>' }, word: 'Valeur', title: function (l) { return l.label || ''; } }) : f.schema === 'ouv' ? linesField(obj, onChange, { key: f.k, schema: OUV_LINE_SCHEMA, add: { kind: 'fenetre', label: '', openValue: '1' }, word: 'Ouvrant', title: function (l) { return l.kind === 'title' ? 'Groupe : ' + (l.label || '') : (l.label || ''); } }) : linesField(obj, onChange);
+        ctrl = f.schema === 'fxk' ? linesField(obj, onChange, { key: f.k, schema: FXK_SCHEMA, add: { label: '', unit: 'kWh' }, word: 'Petite tuile', title: function (l) { return l.label || ''; } }) :
+          f.schema === 'fxpv' ? linesField(obj, onChange, { key: f.k, schema: FXPV_SCHEMA, add: { label: '', max: 600 }, word: 'Micro-onduleur', title: function (l) { return l.label || ''; } }) :
+          f.schema === 'fxeq' ? linesField(obj, onChange, { key: f.k, schema: FXEQ_SCHEMA, add: { label: '' }, word: 'Appareil', title: function (l) { return l.label || ''; } }) :
+          f.schema === 'vm' ? linesField(obj, onChange, { key: f.k, schema: VM_LINE_SCHEMA, add: { label: '', dir: '>' }, word: 'Valeur', title: function (l) { return l.label || ''; } }) : f.schema === 'ouv' ? linesField(obj, onChange, { key: f.k, schema: OUV_LINE_SCHEMA, add: { kind: 'fenetre', label: '', openValue: '1' }, word: 'Ouvrant', title: function (l) { return l.kind === 'title' ? 'Groupe : ' + (l.label || '') : (l.label || ''); } }) : linesField(obj, onChange);
         break;
       case 'options':
         ctrl = optionsField(obj, onChange);
@@ -2213,6 +2258,7 @@
       case 'interphone': return Object.assign(base, { title: 'Interphone', w: 2, h: 2 });
       case 'bonspoints': return Object.assign(base, { title: 'Bons points', bpStyle: 'grande', w: 3, h: 3.5 });
       case 'repas': return Object.assign(base, { title: 'Repas', rpStyle: 'complet', w: 6, h: 3.5 });
+      case 'flux': return Object.assign(base, { title: '', hideTitle: true, w: 5, h: 3 });
       case 'thermostat': return Object.assign(base, { thKind: 'chauffage', thStep: 0.5, w: 1.5, h: 2 });
       case 'chauffeeau': return Object.assign(base, { w: 1.5, h: 1.5 });
       case 'messages': return Object.assign(base, { w: 2, h: 1 });

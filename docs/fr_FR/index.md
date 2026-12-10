@@ -541,3 +541,19 @@ Fonction **Repas (plugin Repas)** : choisir l'équipement Repas et l'affichage (
 - **Menu de la semaine** : midi et soir du vendredi soir au vendredi midi. Aujourd'hui encadré, repas mangés grisés ✓, gamelles 🥡, soirs avec l'enfant 👦, calories. Un appui sur un repas : la recette (ingrédients pour les couverts, préparation) et les boutons **Mangé / Pas mangé**, **Changer** (au hasard), **Choisir un plat** (seulement les plats compatibles avec le plan), **👍**.
 - **Bouton 🛒 Courses** (avec le nombre d'articles restants) : la liste par rayon. Un appui sur un article demande la **quantité vraiment achetée** (−/+, raccourcis, g ou kg) : c'est elle qui entre au frigo. Un appui sur un article coché le décoche. « Masquer les cochés » ne laisse que ce qui reste à acheter.
 - **Ma journée** : collations, midi, goûter, soir (le prochain repas surligné), calories mangées / calories du jour, protéines, glucides, lipides, fibres, menu de demain. Un appui sur un repas ouvre sa recette.
+
+## Schéma énergie (type « flux »)
+
+Une tuile qui montre d'un coup d'œil d'où vient le courant et où il part : soleil, réseau, maison, batterie, appareils.
+
+- **Petites cases du haut** : libres. Chaque case affiche une de vos commandes, avec son historique 24 h en fond. Un appui ouvre la courbe, comme les autres tuiles.
+  - « Compteur cumulé » : pour un compteur qui ne fait que monter (ex. index Victron), la case affiche ce qui a été compté depuis minuit.
+  - Type « Rapport » : valeur 1 / valeur 2 (ex. produit / prévu).
+  - Type « Autonomie » : (conso − acheté) / conso, en %.
+  - Ligne du dessous optionnelle (ex. « hier 16,3 kWh »).
+- **Soleil** : puissance PV totale + une jauge par onduleur (max réglable). La boule suit sa course entre l'heure de lever et de coucher (format 814 ou 08:14) ; la nuit, c'est une lune.
+- **Réseau** : + = achat par défaut. Cochez « Inverser » si votre compteur compte l'inverse. En dessous de la tolérance (50 W) : « autonome ».
+- **Batterie** : % de charge + puissance (+ = charge, sinon cochez « Inverser »).
+- **Appareils** : jusqu'à 20 compteurs. Seuls ceux qui consomment plus que le seuil (5 W) s'affichent, du plus gros au plus petit. Les valeurs négatives (compteur branché à l'envers) sont affichées sans signe.
+- Les points lumineux montrent le sens du courant ; plus il y a de puissance, plus ils vont vite.
+- Un appui sur un rond ou un appareil ouvre sa courbe.

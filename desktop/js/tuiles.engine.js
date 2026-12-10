@@ -7,7 +7,7 @@
   'use strict';
   if (root.Tuiles && root.Tuiles.version) return;
 
-  var VERSION = '1.81.3';
+  var VERSION = '1.82.0';
   var AJAX_URL = 'plugins/tuiles/core/ajax/tuiles.ajax.php';
   var PROXY_URL = 'plugins/tuiles/core/php/camProxy.php';
   var TOKENS = ['ok', 'warn', 'alert', 'info', 'neutral', 'on', 'off', 'text', 'title'];
@@ -6457,6 +6457,248 @@
     if (col !== undefined) node.style.color = col;
   }
   function hhmm(ms) { var d = new Date(Date.now() + ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+  /* ---- Schéma énergie : soleil + micro-onduleurs, réseau, maison, batterie, appareils en marche, petites tuiles de valeurs ---- */
+  var FX_W = 1300, FX_H = 760;
+  function fxHour(v) {
+    // « 814 » (Héliotrope), « 08:14 », « 8h14 » → heures décimales
+    if (!isSet(v) || v === '') return null;
+    var s = String(v).trim(), m = s.match(/^(\d{1,2})[:h](\d{2})/);
+    if (m) return parseInt(m[1], 10) + parseInt(m[2], 10) / 60;
+    if (/^\d{3,4}$/.test(s)) { var n = parseInt(s, 10); return Math.floor(n / 100) + (n % 100) / 60; }
+    return null;
+  }
+  function fxHHMM(h) { if (h === null) return ''; var H = Math.floor(h), M = Math.round((h - H) * 60); if (M === 60) { H++; M = 0; } return pad(H) + 'h' + pad(M); }
+  function fxPow(w) {
+    var a = Math.abs(w);
+    return a >= 1000 ? { v: (a / 1000).toFixed(a >= 10000 ? 1 : 2).replace('.', ','), u: 'kW' } : { v: String(Math.round(a)), u: 'W' };
+  }
+  R.flux = function (p, t, api) {
+    api.el.classList.add('tl-fx-tile');
+    var host = el('div', 'tl-fx-host'), cv = el('div', 'tl-fx');
+    host.appendChild(cv); api.body.appendChild(host);
+    var V = function (id) { var m = cleanId(id) ? p.meta(id) : null; return m && isNum(m.value) ? parseFloat(m.value) : null; };
+    var pv = (t.pvLines || []).filter(function (l) { return cleanId(l.cmdInfo); }).slice(0, 8);
+    var eqs = (t.eqLines || []).filter(function (l) { return cleanId(l.cmdInfo); }).slice(0, 24);
+    var kpis = (t.kpiLines || []).filter(function (l) { return cleanId(l.cmdInfo) || l.kind === 'auto'; }).slice(0, 8);
+    var tol = isNum(t.gridTol) ? Math.abs(parseFloat(t.gridTol)) : 50, eqMin = isNum(t.eqMin) ? parseFloat(t.eqMin) : 5;
+    var click = function (node, id, unit, title) {
+      if (!cleanId(id) || p.opts.edit) return;
+      node.classList.add('tl-fx-click');
+      node.addEventListener('click', function (e) { e.stopPropagation(); p.details(cleanId(id), { unit: unit || '', title: title || '' }); });
+    };
+    /* --- petites tuiles du haut --- */
+    var bar = el('div', 'tl-fx-bar');
+    bar.style.gridTemplateColumns = 'repeat(' + Math.max(1, kpis.length) + ',1fr)';
+    if (!kpis.length) bar.style.display = 'none';
+    var kEls = kpis.map(function (k) {
+      var c = el('div', 'tl-fx-k', '<svg class="tl-fx-ks" viewBox="0 0 200 60" preserveAspectRatio="none"></svg><div class="tl-fx-kl">' + (k.icon ? iconHtml(k.icon) + ' ' : '') + esc(k.label || '') + '</div><div class="tl-fx-kv"><b>…</b><small>' + esc(k.unit || '') + '</small></div>' + (cleanId(k.cmdSub) ? '<div class="tl-fx-ksub"></div>' : ''));
+      c.style.setProperty('--k', color(k.color || '#ffc233'));
+      bar.appendChild(c);
+      if (k.kind !== 'auto') click(c, k.cmdInfo, k.unit, k.label);
+      return c;
+    });
+    cv.appendChild(bar);
+    /* --- schéma --- */
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + FX_W + ' ' + FX_H); svg.setAttribute('class', 'tl-fx-svg');
+    var GX = 520, GY = 470;   // centre de la maison (dans le dessin 1300 × 760)
+    var pvL = pv.slice(0, Math.ceil(pv.length / 2)), pvR = pv.slice(Math.ceil(pv.length / 2));
+    var jx = function (side, i, n) { return side < 0 ? 120 + i * 42 : 902 - (n - 1 - i) * 42; };
+    var s = '<defs><filter id="fxglow' + t.id + '" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      '<linearGradient id="fxsun' + t.id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf4a"/><stop offset="1" stop-color="#ff9800"/></linearGradient></defs>' +
+      '<path d="M330 315 Q520 170 710 315" fill="none" stroke="#3a3218" stroke-width="2" stroke-dasharray="4 7"/>' +
+      '<text class="fx-lev" x="330" y="338" text-anchor="middle" fill="#5d636d" font-size="13"></text><text class="fx-cou" x="710" y="338" text-anchor="middle" fill="#5d636d" font-size="13"></text>';
+    [[pvL, -1], [pvR, 1]].forEach(function (g) {
+      g[0].forEach(function (l, i) {
+        var x = jx(g[1], i, g[0].length);
+        s += '<g class="fx-pv" data-i="' + pv.indexOf(l) + '"><rect x="' + x + '" y="180" width="28" height="84" rx="8" fill="#1b1f26"/><rect class="fx-pvf" x="' + x + '" y="264" width="28" height="0" rx="8" fill="url(#fxsun' + t.id + ')"/>' +
+          '<text class="fx-pvv n" x="' + (x + 14) + '" y="170" text-anchor="middle" font-size="14">…</text><text x="' + (x + 14) + '" y="282" text-anchor="middle" fill="#8b8f98" font-size="12">' + esc(l.label || '') + '</text></g>';
+      });
+    });
+    s += '<g class="fx-flows"></g>' +
+      '<g class="fx-sun"><circle class="fx-sg" r="80" fill="#ffb000" opacity=".06"/><circle class="fx-sc" r="62" fill="#17140a" stroke="url(#fxsun' + t.id + ')" stroke-width="5"/>' +
+      '<text class="fx-sv n" text-anchor="middle" fill="#ffc233" font-size="38"></text><text class="fx-moon" text-anchor="middle" fill="#c8d4ee" font-size="54">☾</text><g class="fx-stars"></g></g>' +
+      '<g class="fx-grid"><circle cx="140" cy="' + GY + '" r="62" fill="#0c151c" stroke="#4fc3f7" stroke-width="4"/><text x="140" y="' + (GY - 20) + '" text-anchor="middle" font-size="20" fill="#4fc3f7">⚡</text>' +
+      '<text class="fx-gv n" x="140" y="' + (GY + 16) + '" text-anchor="middle" fill="#7fd6ff" font-size="32"></text><text class="fx-gs" x="140" y="' + (GY + 40) + '" text-anchor="middle" font-size="13"></text></g>' +
+      '<g class="fx-home"><circle cx="' + GX + '" cy="' + GY + '" r="88" fill="#0b181a" stroke="#26c6da" stroke-width="5"/><text x="' + GX + '" y="' + (GY - 34) + '" text-anchor="middle" font-size="26">🏠</text>' +
+      '<text class="fx-hv n" x="' + GX + '" y="' + (GY + 18) + '" text-anchor="middle" fill="#fff" font-size="48"></text><text class="fx-hs" x="' + GX + '" y="' + (GY + 48) + '" text-anchor="middle" fill="#ffc233" font-size="14"></text></g>' +
+      '<g class="fx-bat"><circle cx="' + GX + '" cy="' + (GY + 200) + '" r="56" fill="none" stroke="#1b1f26" stroke-width="10"/><circle class="fx-br" cx="' + GX + '" cy="' + (GY + 200) + '" r="56" fill="none" stroke="#7ee081" stroke-width="10" stroke-dasharray="0 400" transform="rotate(-90 ' + GX + ' ' + (GY + 200) + ')" stroke-linecap="round"/>' +
+      '<text class="fx-bv n" x="' + GX + '" y="' + (GY + 208) + '" text-anchor="middle" fill="#a6f0a8" font-size="32"></text><text class="fx-bs" x="' + GX + '" y="' + (GY + 230) + '" text-anchor="middle" fill="#7ee081" font-size="13"></text></g>';
+    svg.innerHTML = s;
+    cv.appendChild(svg);
+    var q = function (c) { return svg.querySelector(c); };
+    if (!cleanId(t.cmdSoc) && !cleanId(t.cmdBat)) q('.fx-bat').style.display = 'none';
+    if (!cleanId(t.cmdGrid)) q('.fx-grid').style.display = 'none';
+    click(q('.fx-sun'), t.cmdSol, 'W', 'Solaire');
+    click(q('.fx-grid'), t.cmdGrid, 'W', 'Réseau');
+    click(q('.fx-home'), t.cmdHouse, 'W', 'Maison');
+    click(q('.fx-bat'), t.cmdSoc || t.cmdBat, cleanId(t.cmdSoc) ? '%' : 'W', 'Batterie');
+    pv.forEach(function (l, i) { var g = svg.querySelector('.fx-pv[data-i="' + i + '"]'); if (g) click(g, l.cmdInfo, 'W', l.label); });
+    /* --- appareils en marche : centrés sur le trait de la maison --- */
+    var eqp = el('div', 'tl-fx-eq', '<div class="tl-fx-eqh"><span>EN MARCHE</span><b></b><em></em></div><div class="tl-fx-eqg"></div>');
+    if (!eqs.length) eqp.style.display = 'none';
+    cv.appendChild(eqp);
+    var eqg = eqp.querySelector('.tl-fx-eqg');
+    eqg.addEventListener('click', function (e) {
+      var r = e.target.closest('[data-c]');
+      if (r && !p.opts.edit) { e.stopPropagation(); p.details(r.getAttribute('data-c'), { unit: 'W', title: r.getAttribute('data-n') }); }
+    });
+    /* --- mise à l'échelle du dessin --- */
+    var fit = function () {
+      var w = host.clientWidth, h = host.clientHeight;
+      if (!w || !h) return;
+      var k = Math.min(w / FX_W, h / FX_H);
+      cv.style.transform = 'translate(' + ((w - FX_W * k) / 2) + 'px,' + ((h - FX_H * k) / 2) + 'px) scale(' + k + ')';
+    };
+    if (root.ResizeObserver) { try { new ResizeObserver(fit).observe(host); } catch (e) { /* rien */ } }
+    setTimeout(fit, 0);
+    /* --- valeurs du jour des compteurs cumulés --- */
+    var cumIds = [];
+    kpis.forEach(function (k) { if (k.cum && cleanId(k.cmdInfo)) cumIds.push(cleanId(k.cmdInfo)); if (k.cum2 && cleanId(k.cmdInfo2)) cumIds.push(cleanId(k.cmdInfo2)); });
+    var base = {}, baseDay = '', asking = false;
+    var today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+    var askBase = function () {
+      if (!cumIds.length || asking) return;
+      asking = true;
+      ajax('dayStart', { ids: cumIds }).then(function (r) { asking = false; base = (r && r.cmds) || {}; baseDay = today(); paint(); }, function () { asking = false; baseDay = today(); });
+    };
+    var kv = function (id, cum, k1000) {
+      var v = enVal(p, id);   // Wh → kWh selon l'unité de la commande
+      if (v === null) return null;
+      if (cum) {
+        var b = base[cleanId(id)];
+        if (!b || !isNum(b.base)) return null;
+        var bv = parseFloat(b.base), m = p.meta(id);
+        if (/^wh$/i.test(String((m && m.unite) || '').trim())) bv = bv / 1000;
+        v = Math.max(0, v - bv);
+      }
+      return k1000 ? v / 1000 : v;
+    };
+    /* --- état courant --- */
+    var S = { sol: 0, grid: 0, bat: 0, house: 0, day: false, sx: GX, sy: 250 };
+    var ph = {};
+    var paint = function () {
+      if (cumIds.length && baseDay !== today()) askBase();
+      var now = new Date(), H = now.getHours() + now.getMinutes() / 60;
+      var lev = fxHour(V(t.cmdLever) !== null ? V(t.cmdLever) : (p.meta(t.cmdLever) || {}).value), cou = fxHour(V(t.cmdCoucher) !== null ? V(t.cmdCoucher) : (p.meta(t.cmdCoucher) || {}).value);
+      if (lev === null) lev = 7.5; if (cou === null) cou = 19;
+      var pvv = pv.map(function (l) { return Math.max(0, V(l.cmdInfo) || 0); });
+      var sol = V(t.cmdSol);
+      if (sol === null) sol = pvv.reduce(function (a, b) { return a + b; }, 0);
+      sol = Math.max(0, sol);
+      var grid = V(t.cmdGrid); grid = grid === null ? 0 : (t.gridInvert ? -grid : grid);     // + = achat
+      var bat = V(t.cmdBat); bat = bat === null ? 0 : (t.batInvert ? -bat : bat);            // + = charge
+      var soc = V(t.cmdSoc);
+      var house = V(t.cmdHouse);
+      if (house === null) house = Math.max(0, sol + grid - bat);
+      var day = (H >= lev && H <= cou) || sol > 20;
+      var x = Math.max(0, Math.min(1, (H - lev) / Math.max(0.5, cou - lev)));
+      var qd = function (a, b, c, u) { return (1 - u) * (1 - u) * a + 2 * (1 - u) * u * b + u * u * c; };
+      S = { sol: sol, grid: Math.abs(grid) <= tol ? 0 : grid, bat: Math.abs(bat) <= 15 ? 0 : bat, house: house, day: day, sx: day ? qd(330, 520, 710, x) : GX, sy: day ? qd(315, 170, 315, x) : 230 };
+      q('.fx-lev').textContent = fxHHMM(lev); q('.fx-cou').textContent = fxHHMM(cou);
+      // soleil / lune
+      var sun = q('.fx-sun'), sc = q('.fx-sc'), sg = q('.fx-sg'), sv = q('.fx-sv'), mo = q('.fx-moon');
+      [sc, sg].forEach(function (c) { c.setAttribute('cx', S.sx); c.setAttribute('cy', S.sy); });
+      sv.setAttribute('x', S.sx); sv.setAttribute('y', S.sy + 12); mo.setAttribute('x', S.sx); mo.setAttribute('y', S.sy + 18);
+      sun.classList.toggle('night', !day);
+      if (day) { var sp = fxPow(sol); sv.innerHTML = esc(sp.v) + '<tspan font-size="17" fill="#c9a24a" dx="3">' + sp.u + '</tspan>'; }
+      q('.fx-stars').innerHTML = day ? '' : [[440, 180], [600, 170], [455, 290], [615, 300], [395, 240]].map(function (a, i) { return '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="' + (1.5 + i % 2) + '" fill="#c8d4ee" class="fx-tw" style="animation-delay:' + (i * 0.7) + 's"/>'; }).join('');
+      // micro-onduleurs
+      pv.forEach(function (l, i) {
+        var g = svg.querySelector('.fx-pv[data-i="' + i + '"]'); if (!g) return;
+        var v = pvv[i], mx = isNum(l.max) ? parseFloat(l.max) : 600, fh = Math.max(0, Math.min(84, 84 * v / (mx || 600)));
+        var f = g.querySelector('.fx-pvf'); f.setAttribute('y', 264 - fh); f.setAttribute('height', fh);
+        var tv = g.querySelector('.fx-pvv'); tv.textContent = Math.round(v); tv.setAttribute('fill', v > 0 ? '#e6edf3' : '#5d636d');
+      });
+      // réseau
+      var gp = fxPow(S.grid);
+      q('.fx-gv').innerHTML = S.grid === 0 ? '0<tspan font-size="15" fill="#5a9bb8" dx="3">W</tspan>' : esc(gp.v) + '<tspan font-size="15" fill="#5a9bb8" dx="3">' + gp.u + '</tspan>';
+      var gs = q('.fx-gs'); gs.textContent = S.grid === 0 ? 'autonome' : (S.grid > 0 ? '↓ achat' : '↑ revente'); gs.setAttribute('fill', S.grid === 0 ? '#8b8f98' : (S.grid > 0 ? '#7fd6ff' : '#7ee081'));
+      // maison
+      var hp = fxPow(house);
+      q('.fx-hv').innerHTML = esc(hp.v) + '<tspan font-size="20" fill="#7fa9ad" dx="3">' + hp.u + '</tspan>';
+      var su = house > 0 ? Math.round(100 * Math.min(sol, house) / house) : 0, bu = house > 0 ? Math.round(100 * Math.max(0, Math.min(-S.bat, house - Math.min(sol, house))) / house) : 0;
+      q('.fx-hs').textContent = (su ? '☀ ' + su + ' %' : '') + (su && bu ? ' · ' : '') + (bu ? '🔋 ' + bu + ' %' : '') + (!su && !bu ? (S.grid > 0 ? '⚡ réseau' : '') : '');
+      // batterie
+      if (soc !== null) { q('.fx-br').setAttribute('stroke-dasharray', (2 * Math.PI * 56 * Math.max(0, Math.min(100, soc)) / 100).toFixed(1) + ' 400'); q('.fx-bv').innerHTML = Math.round(soc) + '<tspan font-size="15" fill="#6aa86c" dx="2">%</tspan>'; }
+      else { q('.fx-bv').textContent = ''; }
+      q('.fx-bs').textContent = S.bat === 0 ? 'en veille' : (S.bat > 0 ? '▲ ' : '▼ ') + fxPow(S.bat).v + ' ' + fxPow(S.bat).u;
+      // appareils
+      var on = eqs.map(function (l) { var v = V(l.cmdInfo); v = v === null ? 0 : (t.eqSigned ? v : Math.abs(v)); return [l, v]; }).filter(function (x) { return x[1] >= eqMin; }).sort(function (a, b) { return b[1] - a[1]; });
+      var mxe = on.length ? on[0][1] : 1, tot = on.reduce(function (a, b) { return a + b[1]; }, 0);
+      eqp.querySelector('.tl-fx-eqh b').textContent = on.length;
+      eqp.querySelector('.tl-fx-eqh em').textContent = on.length ? 'sur ' + eqs.length + ' · ' + fxPow(tot).v + ' ' + fxPow(tot).u : 'rien en marche';
+      eqg.innerHTML = on.map(function (x) {
+        var pw = fxPow(x[1]);
+        return '<div class="tl-fx-eqi" data-c="' + cleanId(x[0].cmdInfo) + '" data-n="' + esc(x[0].label || '') + '"><span>' + (x[0].icon ? iconHtml(x[0].icon) + ' ' : '') + esc(x[0].label || '') + '</span><b' + (x[1] >= 1000 ? ' class="big"' : '') + '>' + pw.v + '<small> ' + pw.u + '</small></b><i><u style="width:' + (100 * x[1] / mxe).toFixed(0) + '%"></u></i></div>';
+      }).join('');
+      eqg.classList.toggle('one', on.length <= 5);
+      // petites tuiles
+      kpis.forEach(function (k, i) {
+        var c = kEls[i], v = null, dec = isNum(k.decimals) ? parseInt(k.decimals, 10) : 1;
+        if (k.kind === 'auto') {
+          var conso = kv(k.cmdInfo, k.cum, k.k1000), buy = kv(k.cmdInfo2, k.cum2, k.k1000);
+          v = conso && conso > 0 && buy !== null ? Math.max(0, Math.min(100, 100 * (1 - buy / conso))) : null; dec = isNum(k.decimals) ? dec : 0;
+        } else v = kv(k.cmdInfo, k.cum, k.k1000);
+        c.querySelector('.tl-fx-kv b').textContent = v === null ? '…' : v.toFixed(dec).replace('.', ',');
+        if (k.kind === 'ratio' && cleanId(k.cmdInfo2)) { var v2 = kv(k.cmdInfo2, k.cum2, k.k1000); c.querySelector('.tl-fx-kv small').textContent = (v2 !== null ? ' / ' + v2.toFixed(dec).replace('.', ',') : '') + ' ' + (k.unit || ''); }
+        var sb = c.querySelector('.tl-fx-ksub'); if (sb) { var m2 = p.meta(k.cmdSub); sb.textContent = (k.subLabel ? k.subLabel + ' ' : '') + (m2 && isSet(m2.value) ? (isNum(m2.value) ? parseFloat(m2.value).toFixed(dec).replace('.', ',') : m2.value) + (k.subUnit ? ' ' + k.subUnit : '') : ''); }
+      });
+    };
+    /* --- courbe derrière les petites tuiles (historique 24 h) --- */
+    var sparks = function () {
+      kpis.forEach(function (k, i) {
+        var id = cleanId(k.cmdInfo); if (!id || k.kind === 'auto' || k.spark === false) return;
+        p.history(id, 24, false, 60).then(function (h) {
+          var pts = (h && h.points) || []; if (pts.length < 2) return;
+          var lo = Infinity, hi = -Infinity; pts.forEach(function (x) { lo = Math.min(lo, x[1]); hi = Math.max(hi, x[1]); });
+          if (hi - lo < 1e-9) hi = lo + 1;
+          var t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
+          var d = pts.map(function (x, j) { return (j ? 'L' : 'M') + (200 * (x[0] - t0) / (t1 - t0)).toFixed(1) + ' ' + (58 - 50 * (x[1] - lo) / (hi - lo)).toFixed(1); }).join(' ');
+          kEls[i].querySelector('.tl-fx-ks').innerHTML = '<path d="' + d + ' L200 60 L0 60 Z" fill="currentColor" opacity=".10"/><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".35" vector-effect="non-scaling-stroke"/>';
+        }, function () {});
+      });
+    };
+    sparks();
+    /* --- flux : billes lumineuses dans le sens du courant --- */
+    var flows = q('.fx-flows'), last = Date.now();
+    var fl = function (k, x1, y1, x2, y2, col, w) {
+      var a = Math.abs(w), on = a > 0;
+      var o = '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (on ? col : '#2a3038') + '" stroke-width="' + (on ? 6 : 3) + '" stroke-linecap="round" opacity="' + (on ? 0.14 : 1) + '"/>';
+      if (!on) return o;
+      if (w < 0) { var tx = x1; x1 = x2; x2 = tx; var ty = y1; y1 = y2; y2 = ty; }
+      var L = Math.hypot(x2 - x1, y2 - y1), gap = 34, n = Math.floor(L / gap), kw = a / 1000, r = 3.5 + Math.min(3, kw * 1.2);
+      for (var i = 0; i <= n; i++) {
+        var d = i * gap + (ph[k] || 0); if (d > L) continue;
+        var u = d / L, fade = Math.min(1, d / 30, (L - d) / 30);
+        o += '<circle cx="' + (x1 + (x2 - x1) * u).toFixed(1) + '" cy="' + (y1 + (y2 - y1) * u).toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="' + fade.toFixed(2) + '" filter="url(#fxglow' + t.id + ')"/>';
+      }
+      var mx = (x1 + x2) / 2, my = (y1 + y2) / 2, an = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+      return o + '<path d="M-7 -8 L5 0 L-7 8" transform="translate(' + mx.toFixed(1) + ' ' + my.toFixed(1) + ') rotate(' + an.toFixed(0) + ')" fill="none" stroke="' + col + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>';
+    };
+    var tick = function () {
+      if (document.hidden) return;
+      var now = Date.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
+      var adv = function (k, w) { ph[k] = ((ph[k] || 0) + dt * (40 + Math.abs(w) / 1000 * 90)) % 34; };
+      adv('sol', S.sol); adv('grid', S.grid); adv('bat', S.bat); adv('eq', S.house);
+      var o = '';
+      if (pv.length || cleanId(t.cmdSol)) o += fl('sol', S.sx, S.sy + 62, GX, GY - 88, '#ffb000', S.day && S.sol > 20 ? S.sol : 0);
+      if (cleanId(t.cmdGrid)) o += fl('grid', 202, GY, GX - 88, GY, '#4fc3f7', S.grid);
+      if (cleanId(t.cmdSoc) || cleanId(t.cmdBat)) o += fl('bat', GX, GY + 144, GX, GY + 88, '#7ee081', -S.bat);
+      if (eqs.length) o += fl('eq', GX + 88, GY, 790, GY, '#26c6da', S.house);
+      flows.innerHTML = o;
+    };
+    if (!p.opts.edit) p.timers.push(setInterval(tick, 40)); else setTimeout(tick, 50);
+    p.timers.push(setInterval(function () { if (!document.hidden) paint(); }, 60000));   // course du soleil
+    var deb = null;
+    return function (id) {
+      if (id === undefined) { paint(); tick(); return; }
+      if (deb) return;
+      deb = setTimeout(function () { deb = null; paint(); }, 250);
+    };
+  };
 
   /* ---- Chiffre clé : grosse valeur + petite ligne, liseré de couleur ---- */
   R.kpi = function (p, t, api) {
