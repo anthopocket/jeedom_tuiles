@@ -7,7 +7,7 @@
   'use strict';
   if (root.Tuiles && root.Tuiles.version) return;
 
-  var VERSION = '1.82.2';
+  var VERSION = '1.82.3';
   var AJAX_URL = 'plugins/tuiles/core/ajax/tuiles.ajax.php';
   var PROXY_URL = 'plugins/tuiles/core/php/camProxy.php';
   var TOKENS = ['ok', 'warn', 'alert', 'info', 'neutral', 'on', 'off', 'text', 'title'];
@@ -6639,11 +6639,11 @@
       kpis.forEach(function (k, i) {
         var c = kEls[i], v = null, dec = isNum(k.decimals) ? parseInt(k.decimals, 10) : 1;
         if (k.kind === 'auto') {
-          var conso = kv(k.cmdInfo, k.cum, k.k1000), buy = kv(k.cmdInfo2, k.cum2, k.k1000);
+          var conso = kv(k.cmdInfo, k.cum, k.k1000), buy = kv(k.cmdInfo2, k.cum2, k.k1000b);
           v = conso && conso > 0 && buy !== null ? Math.max(0, Math.min(100, 100 * (1 - buy / conso))) : null; dec = isNum(k.decimals) ? dec : 0;
         } else v = kv(k.cmdInfo, k.cum, k.k1000);
         c.querySelector('.tl-fx-kv b').textContent = v === null ? '…' : v.toFixed(dec).replace('.', ',');
-        if (k.kind === 'ratio' && cleanId(k.cmdInfo2)) { var v2 = kv(k.cmdInfo2, k.cum2, k.k1000); c.querySelector('.tl-fx-kv small').textContent = (v2 !== null ? ' / ' + v2.toFixed(dec).replace('.', ',') : '') + ' ' + (k.unit || ''); }
+        if (k.kind === 'ratio' && cleanId(k.cmdInfo2)) { var v2 = kv(k.cmdInfo2, k.cum2, k.k1000b); c.querySelector('.tl-fx-kv small').textContent = (v2 !== null ? ' / ' + v2.toFixed(dec).replace('.', ',') : '') + ' ' + (k.unit || ''); }
         var sb = c.querySelector('.tl-fx-ksub'); if (sb) { var m2 = p.meta(k.cmdSub); sb.textContent = (k.subLabel ? k.subLabel + ' ' : '') + (m2 && isSet(m2.value) ? (isNum(m2.value) ? parseFloat(m2.value).toFixed(dec).replace('.', ',') : m2.value) + (k.subUnit ? ' ' + k.subUnit : '') : ''); }
       });
     };
