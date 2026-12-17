@@ -47,6 +47,7 @@
       interphone: 'Interphone (plugin hikinterphone)',
       bonspoints: 'Bons Points (plugin bonsPoints)',
       repas: 'Repas (plugin Repas)',
+      deezer: 'Deezer : lecteur + playlists sur une Echo (plugin Deezer)',
       thermostat: 'Thermostat',
       alarme: 'Alarme : partition (Risco)',
       reveil: 'Réveil (plugin Réveils)',
@@ -395,6 +396,12 @@
       { k: 'frigateCam', l: 'Caméra : nom dans Frigate', ph: 'ex. portier' },
       { k: 'camProxy', l: 'Via Jeedom (accès à distance)', f: 'check', help: 'L\'image passe par Jeedom : visible partout où Jeedom l\'est, sans ouvrir Frigate à l\'extérieur. Enregistrez la page pour l\'activer.' },
       { k: 'camRefresh', l: 'Image au repos : toutes les (s)', f: 'num', ph: '10', help: 'Pendant un appel, l\'image se rafraîchit chaque seconde.' }],
+    deezer: [{ k: 'eqId', l: 'Équipement Deezer (une Echo)', f: 'eq', pluginRe: /^deezer$/i, help: 'La tuile lit et lance la musique par le plugin Deezer, sur l\'Echo de cet équipement.', onPick: function (t, e) { fillDeezer(t, e.id).then(function () { onTileChange({ f: 'sel' }); }).catch(fail); } },
+      { k: 'dzStyle', l: 'Affichage', f: 'sel', o: { '': 'Auto selon la taille', complet: 'Lecteur + playlists', lecteur: 'Lecteur seul' }, keep: true, help: 'Auto : côte à côte si la tuile est large, l\'un sous l\'autre si elle est haute, lecteur seul si elle est petite.' },
+      { k: 'dzTabs', l: 'Onglets', ph: 'playlists,albums,tendances,mixes,podcasts,search', help: 'Dans l\'ordre voulu, séparés par des virgules : playlists, albums, artistes, tendances, mixes, podcasts, search.', show: function (t) { return t.dzStyle !== 'lecteur'; } },
+      { k: 'dzAccent', l: 'Couleur d\'accent', f: 'color', help: 'Bouton lecture, onglet actif, égaliseur. Vide = violet / rose.' },
+      { k: 'cmdNow', l: 'Info En cours', f: 'cmd', filter: C_INFO, half: true },
+      { k: 'cmdCover', l: 'Info Pochette', f: 'cmd', filter: C_INFO, half: true }],
     repas: [{ k: 'eqId', l: 'Équipement Repas', f: 'eq', pluginRe: /^repas$/i, help: 'La tuile lit le menu, les recettes et la liste de courses directement dans le plugin Repas (v11.6 ou plus récent).', onPick: function (t, e) { fillRepas(t, e.id).then(function () { onTileChange({ f: 'sel' }); }).catch(fail); } },
       { k: 'rpStyle', l: 'Affichage', f: 'sel', o: { complet: 'Semaine + Ma journée (une seule tuile)', semaine: 'Menu de la semaine seul', journee: 'Ma journée seule' }, keep: true },
       { k: 'rpCourses', l: 'Bouton 🛒 Courses', f: 'check', defOn: function () { return true; }, keepFalse: true, show: function (t) { return (t.rpStyle || 'complet') !== 'journee'; } },
@@ -1810,6 +1817,17 @@
   }
   /** Remplit une tuile (ou une ligne de liste) avec les commandes d'un équipement Réveils. */
   /** Repas : infos qui changent quand le menu, un repas ou les courses changent (la tuile relit alors le plugin). */
+  function fillDeezer(obj, eqId) {
+    return T.ajax('eqCmds', { id: eqId }).then(function (r) {
+      var cmds = (r && r.cmds) || [], ids = [];
+      [['cmdNow', 'nowplaying'], ['cmdCover', 'cover']].forEach(function (m) {
+        var c = cmds.filter(function (x) { return x.logicalId === m[1]; })[0];
+        if (c) { obj[m[0]] = String(c.id); ids.push(String(c.id)); } else delete obj[m[0]];
+      });
+      if (!ids.length) toast('Commandes du plugin Deezer introuvables', 'error');
+      return ensureMetas(ids);
+    });
+  }
   function fillRepas(obj, eqId) {
     return T.ajax('eqCmds', { id: eqId }).then(function (r) {
       var cmds = (r && r.cmds) || [], ids = [];
@@ -2258,6 +2276,7 @@
       case 'variateur': return Object.assign(base, { title: 'Lumière', w: 1, h: 1 });
       case 'interphone': return Object.assign(base, { title: 'Interphone', w: 2, h: 2 });
       case 'bonspoints': return Object.assign(base, { title: 'Bons points', bpStyle: 'grande', w: 3, h: 3.5 });
+      case 'deezer': return Object.assign(base, { title: '', hideTitle: true, w: 3, h: 2.5 });
       case 'repas': return Object.assign(base, { title: 'Repas', rpStyle: 'complet', w: 6, h: 3.5 });
       case 'flux': return Object.assign(base, { title: '', hideTitle: true, w: 5, h: 3 });
       case 'thermostat': return Object.assign(base, { thKind: 'chauffage', thStep: 0.5, w: 1.5, h: 2 });

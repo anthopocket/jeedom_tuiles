@@ -4078,6 +4078,244 @@
     var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
     return Math.ceil(((t - y0) / 86400000 + 1) / 7);
   }
+  /* ---- Deezer (plugin deezer) : lecteur + navigation, lecture sur une Echo ---- */
+  var DZ_URL = 'plugins/deezer/core/ajax/deezer.ajax.php';
+  function dzAjax(action, data) {
+    return new Promise(function (resolve, reject) {
+      var payload = Object.assign({ action: action }, data || {});
+      if (typeof root.JEEDOM_AJAX_TOKEN !== 'undefined') payload.jeedom_token = root.JEEDOM_AJAX_TOKEN;
+      var ok = function (r) { if (r && r.state === 'ok') resolve(r.result); else reject(new Error(r && r.result ? r.result : 'Erreur du plugin Deezer')); };
+      var ko = function (status, err) { reject(new Error(status === 404 ? 'Plugin Deezer absent' : (err || 'Erreur réseau'))); };
+      var $ = root.jQuery;
+      if ($) {
+        $.ajax({ type: 'POST', url: DZ_URL, data: payload, dataType: 'json', global: false, cache: false,
+          success: ok, error: function (x, st, err) { ko(x && x.status, err || st); } });
+        return;
+      }
+      var fd = new FormData();
+      Object.keys(payload).forEach(function (k) { fd.append(k, payload[k]); });
+      fetch(DZ_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) { ko(r.status, r.statusText); return null; } return r.json(); })
+        .then(function (r) { if (r) ok(r); }, function (e) { ko(0, e.message); });
+    });
+  }
+  var DZ_TABS = [
+    { k: 'playlists', l: 'Playlists', view: 'library', types: ['playlist'] },
+    { k: 'albums', l: 'Albums', view: 'library', types: ['album'] },
+    { k: 'artistes', l: 'Artistes', view: 'library', types: ['artist'] },
+    { k: 'tendances', l: 'Tendances', view: 'home', types: ['album', 'playlist'], skipMine: true },
+    { k: 'mixes', l: 'Mixes', view: 'home', types: ['radio'] },
+    { k: 'podcasts', l: 'Podcasts', view: 'home', types: ['podcast'] },
+    { k: 'search', l: '🔍', view: 'search' }
+  ];
+  var DZ_ICONS = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1.3"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.3"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a.9.9 0 0 0 1.4.75L15 12.75a.9.9 0 0 0 0-1.5L6.4 5.45A.9.9 0 0 0 5 6.2z"/><rect x="16.4" y="5.5" width="2.8" height="13" rx="1"/></svg>',
+    prev: '<svg viewBox="0 0 24 24"><path d="M19 6.2v11.6a.9.9 0 0 1-1.4.75L9 12.75a.9.9 0 0 1 0-1.5l8.6-5.8A.9.9 0 0 1 19 6.2z"/><rect x="4.8" y="5.5" width="2.8" height="13" rx="1"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>',
+    repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+    volDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+    volUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>',
+    note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+    flow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1"/><path d="M2 13c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1"/><path d="M2 18c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4.5 6.2 4.5c2.3 0 3.8 1.3 4.8 2.8h2c1-1.5 2.5-2.8 4.8-2.8 3.9 0 5.8 3.9 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>'
+  };
+
+  R.deezer = function (p, t, api) {
+    var style = t.dzStyle || 'auto';
+    var compact = style === 'lecteur' || (style === 'auto' && api.h < 1.5);
+    var wide = !compact && api.w >= 2.5 && api.w / Math.max(0.25, api.h) >= 1.15;
+    api.el.classList.add('tl-dz-tile');
+    var box = el('div', 'tl-dz' + (wide ? ' tl-dz-wide' : '') + (compact ? ' tl-dz-compact' : ''));
+    var accent = isSet(t.dzAccent) ? color(t.dzAccent) : '';
+    if (accent) box.style.setProperty('--dz-acc', accent);
+    var tabs = DZ_TABS.filter(function (x) { return (t.dzTabs || 'playlists,albums,tendances,mixes,podcasts,search').split(',').indexOf(x.k) >= 0; });
+    box.innerHTML =
+      '<div class="tl-dz-bg"></div><div class="tl-dz-shade"></div>' +
+      '<div class="tl-dz-player">' +
+        '<div class="tl-dz-art"><div class="tl-dz-disc"></div><div class="tl-dz-cover">' + DZ_ICONS.note + '</div></div>' +
+        '<div class="tl-dz-info">' +
+          '<div class="tl-dz-eq"><i></i><i></i><i></i><i></i></div>' +
+          '<div class="tl-dz-title">Rien en cours</div>' +
+          '<div class="tl-dz-sub">Choisissez une playlist</div>' +
+          '<div class="tl-dz-echo"></div>' +
+        '</div>' +
+        '<div class="tl-dz-ctrl">' +
+          '<button type="button" class="tl-dz-b tl-dz-sm" data-c="shuffle" title="Aléatoire">' + DZ_ICONS.shuffle + '</button>' +
+          '<button type="button" class="tl-dz-b" data-c="previous" title="Précédent">' + DZ_ICONS.prev + '</button>' +
+          '<button type="button" class="tl-dz-b tl-dz-main" title="Lecture / pause">' + DZ_ICONS.play + '</button>' +
+          '<button type="button" class="tl-dz-b" data-c="next" title="Suivant">' + DZ_ICONS.next + '</button>' +
+          '<button type="button" class="tl-dz-b tl-dz-sm" data-c="repeat" title="Répéter">' + DZ_ICONS.repeat + '</button>' +
+        '</div>' +
+        '<div class="tl-dz-vol">' +
+          '<button type="button" class="tl-dz-b tl-dz-sm" data-c="vol_down" title="Volume -">' + DZ_ICONS.volDown + '</button>' +
+          '<div class="tl-dz-vbar"><div class="tl-dz-vfill"></div></div>' +
+          '<button type="button" class="tl-dz-b tl-dz-sm" data-c="vol_up" title="Volume +">' + DZ_ICONS.volUp + '</button>' +
+        '</div>' +
+      '</div>' +
+      (compact ? '' :
+      '<div class="tl-dz-browse">' +
+        '<div class="tl-dz-quick">' +
+          '<button type="button" class="tl-dz-q tl-dz-q1" data-q="flow">' + DZ_ICONS.flow + '<span>Flow</span></button>' +
+          '<button type="button" class="tl-dz-q tl-dz-q2" data-q="favorites">' + DZ_ICONS.heart + '<span>Coups de cœur</span></button>' +
+        '</div>' +
+        '<div class="tl-dz-tabs">' + tabs.map(function (x, i) { return '<button type="button" class="tl-dz-tab' + (i === 0 ? ' on' : '') + '" data-k="' + x.k + '">' + x.l + '</button>'; }).join('') + '</div>' +
+        '<div class="tl-dz-search"><input type="search" placeholder="Artiste, titre, album, podcast…"></div>' +
+        '<div class="tl-dz-shelf"><div class="tl-dz-msg">Chargement…</div></div>' +
+      '</div>');
+    api.body.appendChild(box);
+    var q = function (x) { return box.querySelector(x); };
+    var eqId = cleanId(t.eqId);
+    var playing = false, cache = {}, curTab = tabs.length ? tabs[0].k : '', vol = null, lastCover = null, timer = null;
+    var toast = function (m) { var e2 = el('div', 'tl-dz-toast', esc(m)); box.appendChild(e2); setTimeout(function () { e2.classList.add('out'); }, 1500); setTimeout(function () { if (e2.parentNode) e2.parentNode.removeChild(e2); }, 1900); };
+    var setPlaying = function (v) {
+      playing = v;
+      box.classList.toggle('tl-dz-playing', v);
+      q('.tl-dz-main').innerHTML = v ? DZ_ICONS.pause : DZ_ICONS.play;
+    };
+    var paintNow = function (label, cover) {
+      label = String(label || '');
+      var parts = label.split(' - ');
+      q('.tl-dz-title').textContent = parts[0] || 'Rien en cours';
+      q('.tl-dz-sub').textContent = parts.length > 1 ? parts.slice(1).join(' - ') : (label ? 'Deezer' : 'Choisissez une playlist');
+      if (cover !== lastCover) {
+        lastCover = cover;
+        var c = q('.tl-dz-cover');
+        c.innerHTML = cover ? '<img src="' + esc(cover) + '" alt="">' : DZ_ICONS.note;
+        q('.tl-dz-bg').style.backgroundImage = cover ? 'url("' + String(cover).replace(/"/g, '') + '")' : '';
+        box.classList.toggle('tl-dz-hascover', !!cover);
+        c.classList.remove('tl-dz-pop'); void c.offsetWidth; c.classList.add('tl-dz-pop');
+      }
+    };
+    var showVol = function (v) {
+      vol = v;
+      q('.tl-dz-vfill').style.width = Math.max(0, Math.min(100, v)) + '%';
+      box.classList.add('tl-dz-volon');
+      clearTimeout(timer);
+      timer = setTimeout(function () { box.classList.remove('tl-dz-volon'); }, 2500);
+    };
+    var mustEq = function () {
+      if (p.opts.edit) return false;
+      if (!eqId) { UI.toast('Choisissez l\'équipement Deezer de la tuile', 'error'); return false; }
+      return true;
+    };
+    var play = function (it) {
+      if (!mustEq()) return;
+      paintNow(it.artist && it.artist !== it.title && it.type !== 'playlist' ? it.title + ' - ' + it.artist : it.title, it.big || it.img || '');
+      setPlaying(true);
+      toast('▶ ' + it.title);
+      dzAjax('play', { eqLogic_id: eqId, type: it.type, id: it.id }).then(function (r) { if (r) paintNow(r.label, r.cover); }, function (e) { UI.toast(e.message, 'error'); });
+    };
+    var control = function (what) {
+      if (!mustEq()) return;
+      dzAjax('control', { eqLogic_id: eqId, what: what }).then(function (r) {
+        if (r && r.volume !== undefined) { showVol(r.volume); return; }
+        var lb = { shuffle: 'Aléatoire', repeat: 'Répéter', next: 'Suivant', previous: 'Précédent' };
+        if (lb[what]) toast(lb[what]);
+      }, function (e) { UI.toast(e.message, 'error'); });
+    };
+    /* ---- étagère (carrousel de pochettes) ---- */
+    var shelf = q('.tl-dz-shelf');
+    var renderShelf = function (items) {
+      if (!shelf) return;
+      if (!items || !items.length) { shelf.innerHTML = '<div class="tl-dz-msg">' + (curTab === 'search' ? 'Que voulez-vous écouter ?' : 'Rien ici (profil Deezer public ?)') + '</div>'; return; }
+      shelf.innerHTML = '';
+      var row = el('div', 'tl-dz-row');
+      items.forEach(function (it) {
+        var c = el('button', 'tl-dz-card' + (it.type === 'artist' ? ' tl-dz-round' : ''));
+        c.type = 'button';
+        c.innerHTML = '<span class="tl-dz-cimg">' + (it.big || it.img ? '<img loading="lazy" src="' + esc(it.big || it.img) + '" alt="">' : DZ_ICONS.note) + '<em>' + DZ_ICONS.play + '</em></span>' +
+          '<b>' + esc(it.title) + '</b><small>' + esc(it.sub || '') + '</small>';
+        c.addEventListener('click', function (e) { e.stopPropagation(); play(it); });
+        row.appendChild(c);
+      });
+      shelf.appendChild(row);
+    };
+    var flatten = function (data, tab) {
+      var out = [];
+      (data.sections || []).forEach(function (sec) {
+        if (tab.skipMine && /^Mes /.test(sec.title || '')) return;
+        (sec.items || []).forEach(function (it) { if (!tab.types || tab.types.indexOf(it.type) >= 0) out.push(it); });
+      });
+      return out;
+    };
+    var loadTab = function (k) {
+      curTab = k;
+      var tab = DZ_TABS.filter(function (x) { return x.k === k; })[0];
+      if (!tab || !shelf) return;
+      [].forEach.call(box.querySelectorAll('.tl-dz-tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-k') === k); });
+      box.classList.toggle('tl-dz-searching', k === 'search');
+      if (k === 'search') { var inp = q('.tl-dz-search input'); runSearch(inp.value); if (!p.opts.edit) setTimeout(function () { inp.focus(); }, 30); return; }
+      var key = tab.view;
+      if (cache[key] && Date.now() - cache[key].ts < 300000) { renderShelf(flatten(cache[key].data, tab)); return; }
+      shelf.innerHTML = '<div class="tl-dz-msg"><span class="tl-dz-spin"></span></div>';
+      dzAjax('view', { view: key }).then(function (d) {
+        cache[key] = { data: d, ts: Date.now() };
+        if (curTab === k) renderShelf(flatten(d, tab));
+      }, function (e) { if (curTab === k) shelf.innerHTML = '<div class="tl-dz-msg">' + esc(e.message) + '</div>'; });
+    };
+    var sTimer = null, lastQ = '';
+    var runSearch = function (txt) {
+      txt = String(txt || '').trim();
+      lastQ = txt;
+      if (!txt) { renderShelf([]); return; }
+      shelf.innerHTML = '<div class="tl-dz-msg"><span class="tl-dz-spin"></span></div>';
+      dzAjax('view', { view: 'search', q: txt }).then(function (d) {
+        if (curTab !== 'search' || lastQ !== txt) return;
+        var order = { track: 0, album: 1, playlist: 2, artist: 3, podcast: 4, radio: 5 }, out = [];
+        (d.sections || []).forEach(function (sec) { (sec.items || []).forEach(function (it) { out.push(it); }); });
+        out.sort(function (a, b) { return (order[a.type] || 9) - (order[b.type] || 9); });
+        renderShelf(out.slice(0, 40));
+      }, function (e) { shelf.innerHTML = '<div class="tl-dz-msg">' + esc(e.message) + '</div>'; });
+    };
+    /* ---- événements ---- */
+    [].forEach.call(box.querySelectorAll('[data-c]'), function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); control(b.getAttribute('data-c')); });
+    });
+    q('.tl-dz-main').addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!mustEq()) return;
+      control(playing ? 'pause' : 'resume');
+      setPlaying(!playing);
+    });
+    [].forEach.call(box.querySelectorAll('.tl-dz-q'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var w = b.getAttribute('data-q');
+        play({ type: 'quick', id: w, title: w === 'flow' ? 'Flow' : 'Coups de cœur' });
+      });
+    });
+    [].forEach.call(box.querySelectorAll('.tl-dz-tab'), function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); loadTab(b.getAttribute('data-k')); });
+    });
+    var inp = q('.tl-dz-search input');
+    if (inp) {
+      inp.addEventListener('click', function (e) { e.stopPropagation(); });
+      inp.addEventListener('input', function () { clearTimeout(sTimer); sTimer = setTimeout(function () { runSearch(inp.value); }, 450); });
+    }
+    if (shelf) {
+      // molette : défilement horizontal du carrousel
+      shelf.addEventListener('wheel', function (e) {
+        var row = shelf.querySelector('.tl-dz-row');
+        if (row && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault(); }
+      }, { passive: false });
+    }
+    if (!compact && curTab) loadTab(curTab);
+    // nom de l'Echo
+    if (eqId) {
+      dzAjax('echo', { eqLogic_id: eqId }).then(function (r) { if (r && r.name) q('.tl-dz-echo').innerHTML = DZ_ICONS.volUp + '<span>' + esc(r.name) + '</span>'; }, function () {});
+    }
+    var lastNow = null;
+    return function (id) {
+      var now = p.val(t.cmdNow), cover = p.val(t.cmdCover);
+      if (now === undefined && cover === undefined) return;
+      paintNow(now, cover || '');
+      if (lastNow !== null && id && String(id) === cleanId(t.cmdNow) && now !== lastNow && now) setPlaying(true);
+      lastNow = now;
+    };
+  };
+
   /* ---- Repas (plugin repas) : semaine + recette / changer, ma journée, courses ---- */
   var RP_URL = 'plugins/repas/core/ajax/repas.ajax.php';
   function rpAjax(action, data) {

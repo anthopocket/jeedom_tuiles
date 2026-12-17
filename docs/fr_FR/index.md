@@ -136,6 +136,7 @@ Bouton **JSON** de l'éditeur : collez une page puis « Appliquer ». Les comman
 
 **Animer un lien** (Lien et chaque moitié du Double lien) : case **Animer l'icône / l'image** — sans condition, cochée = animée en permanence, décochée = fixe. Option **Animer seulement si l'info…** (une info, une comparaison et une valeur, ex. Mouvement = 1) : animée quand la condition est vraie, sinon fixe ; la case est alors ignorée. Une icône animée bouge ; une image ou une icône simple pulse doucement.
 
+| Deezer | lecteur façon appli (pochette floutée en fond, vinyle qui tourne, égaliseur, gros bouton lecture) + Flow, Coups de cœur et carrousel de pochettes (playlists, albums, tendances, mixes, podcasts, recherche) ; lance sur l'Echo choisie dans le plugin **Deezer**. Large = côte à côte, haute = l'un sous l'autre, petite = lecteur seul |
 | Envoi de date, Saisie | envoie une date ou une valeur à une commande message ou slider |
 | Image, Vide | logo, réserve |
 
