@@ -4105,7 +4105,6 @@
     { k: 'artistes', l: 'Artistes', view: 'library', types: ['artist'] },
     { k: 'tendances', l: 'Tendances', view: 'home', types: ['album', 'playlist'], skipMine: true },
     { k: 'mixes', l: 'Mixes', view: 'home', types: ['radio'] },
-    { k: 'podcasts', l: 'Podcasts', view: 'home', types: ['podcast'] },
     { k: 'search', l: '🔍', view: 'search' }
   ];
   var DZ_ICONS = {
@@ -4131,7 +4130,7 @@
     var box = el('div', 'tl-dz' + (wide ? ' tl-dz-wide' : '') + (compact ? ' tl-dz-compact' : ''));
     var accent = isSet(t.dzAccent) ? color(t.dzAccent) : '';
     if (accent) box.style.setProperty('--dz-acc', accent);
-    var tabs = DZ_TABS.filter(function (x) { return (t.dzTabs || 'playlists,albums,tendances,mixes,podcasts,search').split(',').indexOf(x.k) >= 0; });
+    var tabs = DZ_TABS.filter(function (x) { return (t.dzTabs || 'playlists,albums,artistes,tendances,mixes,search').split(',').indexOf(x.k) >= 0; });
     box.innerHTML =
       '<div class="tl-dz-bg"></div><div class="tl-dz-shade"></div>' +
       '<div class="tl-dz-player">' +
@@ -4162,8 +4161,9 @@
           '<button type="button" class="tl-dz-q tl-dz-q2" data-q="favorites">' + DZ_ICONS.heart + '<span>Coups de cœur</span></button>' +
         '</div>' +
         '<div class="tl-dz-tabs">' + tabs.map(function (x, i) { return '<button type="button" class="tl-dz-tab' + (i === 0 ? ' on' : '') + '" data-k="' + x.k + '">' + x.l + '</button>'; }).join('') + '</div>' +
-        '<div class="tl-dz-search"><input type="search" placeholder="Artiste, titre, album, podcast…"></div>' +
+        '<div class="tl-dz-search"><input type="search" placeholder="Artiste, titre, album…"></div>' +
         '<div class="tl-dz-shelf"><div class="tl-dz-msg">Chargement…</div></div>' +
+        '<div class="tl-dz-page"></div>' +
       '</div>');
     api.body.appendChild(box);
     var q = function (x) { return box.querySelector(x); };
@@ -4218,22 +4218,64 @@
         if (lb[what]) toast(lb[what]);
       }, function (e) { UI.toast(e.message, 'error'); });
     };
-    /* ---- étagère (carrousel de pochettes) ---- */
-    var shelf = q('.tl-dz-shelf');
+    /* ---- grille de pochettes + pages (playlist, album, artiste, mix) ---- */
+    var shelf = q('.tl-dz-shelf'), page = q('.tl-dz-page');
+    var OPEN = { playlist: 1, album: 1, artist: 1, radio: 1 };
+    var card = function (it) {
+      var c = el('button', 'tl-dz-card' + (it.type === 'artist' ? ' tl-dz-round' : ''));
+      c.type = 'button';
+      c.innerHTML = '<span class="tl-dz-cimg">' + (it.big || it.img ? '<img loading="lazy" src="' + esc(it.big || it.img) + '" alt="">' : DZ_ICONS.note) + '<em>' + DZ_ICONS.play + '</em></span>' +
+        '<b>' + esc(it.title) + '</b><small>' + esc(it.sub || '') + '</small>';
+      c.querySelector('em').addEventListener('click', function (e) { e.stopPropagation(); play(it); });
+      c.addEventListener('click', function (e) { e.stopPropagation(); if (OPEN[it.type]) openPage(it); else play(it); });
+      return c;
+    };
+    var row = function (it, n) {
+      var r = el('button', 'tl-dz-li');
+      r.type = 'button';
+      r.innerHTML = (n ? '<span class="tl-dz-n">' + n + '</span>' : '<img loading="lazy" src="' + esc(it.img || it.big || '') + '" alt="">') +
+        '<span class="tl-dz-lt"><b>' + esc(it.title) + '</b><small>' + (it.explicit ? '<i>E</i>' : '') + esc(it.sub || '') + '</small></span>' +
+        (it.duration ? '<span class="tl-dz-dur">' + esc(it.duration) + '</span>' : '') + '<span class="tl-dz-lp">' + DZ_ICONS.play + '</span>';
+      r.addEventListener('click', function (e) { e.stopPropagation(); if (OPEN[it.type]) openPage(it); else play(it); });
+      return r;
+    };
     var renderShelf = function (items) {
       if (!shelf) return;
       if (!items || !items.length) { shelf.innerHTML = '<div class="tl-dz-msg">' + (curTab === 'search' ? 'Que voulez-vous écouter ?' : 'Rien ici (profil Deezer public ?)') + '</div>'; return; }
       shelf.innerHTML = '';
-      var row = el('div', 'tl-dz-row');
-      items.forEach(function (it) {
-        var c = el('button', 'tl-dz-card' + (it.type === 'artist' ? ' tl-dz-round' : ''));
-        c.type = 'button';
-        c.innerHTML = '<span class="tl-dz-cimg">' + (it.big || it.img ? '<img loading="lazy" src="' + esc(it.big || it.img) + '" alt="">' : DZ_ICONS.note) + '<em>' + DZ_ICONS.play + '</em></span>' +
-          '<b>' + esc(it.title) + '</b><small>' + esc(it.sub || '') + '</small>';
-        c.addEventListener('click', function (e) { e.stopPropagation(); play(it); });
-        row.appendChild(c);
-      });
-      shelf.appendChild(row);
+      var g = el('div', 'tl-dz-grid');
+      items.forEach(function (it) { g.appendChild(card(it)); });
+      shelf.appendChild(g);
+    };
+    var closePage = function () { box.classList.remove('tl-dz-paged'); page.innerHTML = ''; };
+    var openPage = function (it) {
+      box.classList.add('tl-dz-paged');
+      page.innerHTML = '<div class="tl-dz-ptop"><button type="button" class="tl-dz-back">‹</button><span>' + esc(it.title) + '</span></div><div class="tl-dz-pbody"><div class="tl-dz-msg"><span class="tl-dz-spin"></span></div></div>';
+      page.querySelector('.tl-dz-back').addEventListener('click', function (e) { e.stopPropagation(); closePage(); });
+      var body = page.querySelector('.tl-dz-pbody');
+      dzAjax('view', { view: it.type, id: it.id }).then(function (d) {
+        if (!box.classList.contains('tl-dz-paged')) return;
+        var h = d.head || it;
+        body.innerHTML = '';
+        var head = el('div', 'tl-dz-phead' + (h.round || it.type === 'artist' ? ' tl-dz-round' : ''));
+        head.innerHTML = '<span class="tl-dz-pimg">' + (h.img || it.big ? '<img src="' + esc(h.img || it.big) + '" alt="">' : DZ_ICONS.note) + '</span>' +
+          '<span class="tl-dz-ptxt"><b>' + esc(h.title || it.title) + '</b><small>' + esc(h.sub || '') + '</small>' +
+          '<button type="button" class="tl-dz-pplay">' + DZ_ICONS.play + '<span>Lecture</span></button></span>';
+        head.querySelector('.tl-dz-pplay').addEventListener('click', function (e) { e.stopPropagation(); play({ type: h.type || it.type, id: h.id || it.id, title: h.title || it.title, big: h.img || it.big }); });
+        body.appendChild(head);
+        (d.sections || []).forEach(function (sec) {
+          if (sec.title) body.appendChild(el('div', 'tl-dz-ph', esc(sec.title)));
+          if (sec.layout === 'list') {
+            var l = el('div', 'tl-dz-list');
+            sec.items.forEach(function (x, i) { l.appendChild(row(x, sec.numbered ? i + 1 : 0)); });
+            body.appendChild(l);
+          } else {
+            var g = el('div', 'tl-dz-grid tl-dz-grid-s');
+            sec.items.forEach(function (x) { g.appendChild(card(x)); });
+            body.appendChild(g);
+          }
+        });
+      }, function (e) { body.innerHTML = '<div class="tl-dz-msg">' + esc(e.message) + '</div>'; });
     };
     var flatten = function (data, tab) {
       var out = [];
@@ -4247,6 +4289,7 @@
       curTab = k;
       var tab = DZ_TABS.filter(function (x) { return x.k === k; })[0];
       if (!tab || !shelf) return;
+      closePage();
       [].forEach.call(box.querySelectorAll('.tl-dz-tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-k') === k); });
       box.classList.toggle('tl-dz-searching', k === 'search');
       if (k === 'search') { var inp = q('.tl-dz-search input'); runSearch(inp.value); if (!p.opts.edit) setTimeout(function () { inp.focus(); }, 30); return; }
@@ -4266,7 +4309,7 @@
       shelf.innerHTML = '<div class="tl-dz-msg"><span class="tl-dz-spin"></span></div>';
       dzAjax('view', { view: 'search', q: txt }).then(function (d) {
         if (curTab !== 'search' || lastQ !== txt) return;
-        var order = { track: 0, album: 1, playlist: 2, artist: 3, podcast: 4, radio: 5 }, out = [];
+        var order = { artist: 0, album: 1, playlist: 2, track: 3, radio: 4 }, out = [];
         (d.sections || []).forEach(function (sec) { (sec.items || []).forEach(function (it) { out.push(it); }); });
         out.sort(function (a, b) { return (order[a.type] || 9) - (order[b.type] || 9); });
         renderShelf(out.slice(0, 40));
@@ -4309,13 +4352,6 @@
     if (inp) {
       inp.addEventListener('click', function (e) { e.stopPropagation(); });
       inp.addEventListener('input', function () { clearTimeout(sTimer); sTimer = setTimeout(function () { runSearch(inp.value); }, 450); });
-    }
-    if (shelf) {
-      // molette : défilement horizontal du carrousel
-      shelf.addEventListener('wheel', function (e) {
-        var row = shelf.querySelector('.tl-dz-row');
-        if (row && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault(); }
-      }, { passive: false });
     }
     if (!compact && curTab) loadTab(curTab);
     // où jouer : Echo ou groupe multipièce (choix mémorisé sur cet appareil)

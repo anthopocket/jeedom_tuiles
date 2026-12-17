@@ -398,7 +398,7 @@
       { k: 'camRefresh', l: 'Image au repos : toutes les (s)', f: 'num', ph: '10', help: 'Pendant un appel, l\'image se rafraîchit chaque seconde.' }],
     deezer: [{ k: 'eqId', l: 'Équipement Deezer (une Echo)', f: 'eq', pluginRe: /^deezer$/i, help: 'La tuile lit et lance la musique par le plugin Deezer, sur l\'Echo de cet équipement.', onPick: function (t, e) { fillDeezer(t, e.id).then(function () { onTileChange({ f: 'sel' }); }).catch(fail); } },
       { k: 'dzStyle', l: 'Affichage', f: 'sel', o: { '': 'Auto selon la taille', complet: 'Lecteur + playlists', lecteur: 'Lecteur seul' }, keep: true, help: 'Auto : côte à côte si la tuile est large, l\'un sous l\'autre si elle est haute, lecteur seul si elle est petite.' },
-      { k: 'dzTabs', l: 'Onglets', ph: 'playlists,albums,tendances,mixes,podcasts,search', help: 'Dans l\'ordre voulu, séparés par des virgules : playlists, albums, artistes, tendances, mixes, podcasts, search.', show: function (t) { return t.dzStyle !== 'lecteur'; } },
+      { k: 'dzTabs', l: 'Onglets', ph: 'playlists,albums,artistes,tendances,mixes,search', help: 'Dans l\'ordre voulu, séparés par des virgules : playlists, albums, artistes, tendances, mixes, search.', show: function (t) { return t.dzStyle !== 'lecteur'; } },
       { k: 'dzAccent', l: 'Couleur d\'accent', f: 'color', help: 'Bouton lecture, onglet actif, égaliseur. Vide = violet / rose.' },
       { k: 'cmdNow', l: 'Info En cours', f: 'cmd', filter: C_INFO, half: true },
       { k: 'cmdCover', l: 'Info Pochette', f: 'cmd', filter: C_INFO, half: true }],
