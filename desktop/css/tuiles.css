@@ -1841,6 +1841,10 @@ body.tl-kiosk #tl-panel-root { position: fixed !important; inset: 0 !important; 
 .tl-ml-dh.today { color: #ffb000; }
 .tl-ml-mh { align-self: center; font-weight: 800; color: #9aa4b2; font-size: 15px; writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; }
 .tl-ml-c { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-width: 0; min-height: 0; overflow: hidden; background: #161b22; border: 1px solid #262c35; border-radius: 12px; padding: 10px; color: #e6edf3; font: inherit; font-size: clamp(13px, 1.9cqh, 19px); line-height: 1.25; cursor: pointer; }
+.tl-ml-c .tl-ml-x { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9aa4b2; font-size: .8em; }
+.tl-ml-js { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9aa4b2; font-size: .75em; font-weight: 400; margin-top: 2px; }
+.tl-ml-px { color: #9aa4b2; font-size: 17px; margin: 2px 0; }
+.tl-ml-px small { text-transform: uppercase; letter-spacing: .5px; font-size: 12px; margin-right: 4px; }
 .tl-ml-c.none { background: transparent; border: 1px dashed #20252c; cursor: default; }
 .tl-ml-c .tl-ml-n { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; word-break: break-word; hyphens: auto; }
 .tl-ml-c small { margin-top: auto; color: #9aa4b2; font-size: 13px; }

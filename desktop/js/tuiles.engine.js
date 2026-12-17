@@ -4140,12 +4140,14 @@
   function rpDate(j) { return new Date(j + 'T12:00:00'); }
   /** « Plat + accompagnement + … » : le plat principal, puis le reste. */
   function rpSplit(n) { var a = String(n || '').split(/\s+\+\s+/); return [a[0] || '', a.slice(1).join(' + ')]; }
+  /** Dessert du plan (« En plus ») : fruit le midi, laitage le soir. */
+  function rpDessIc(t) { t = String(t || '').toLowerCase(); return /fruit|pomme|compote|banane|orange|kiwi|poire/.test(t) ? '🍏' : (/laitage|yaourt|fromage|skyr|lait|suisse/.test(t) ? '🥛' : '🍨'); }
   function rpKcal(s) { return s && s.nutri && isNum(s.nutri.kcal) && s.nutri.kcal > 0 ? Math.round(s.nutri.kcal) : null; }
   /** Plats proposables pour un repas : mêmes règles que le panneau Repas. */
   function rpChoix(d, moment, jour) {
     var libre = function (j) { var x = rpDate(j).getDay(); return x === 0 || x === 6 || (d.feries || []).indexOf(j) >= 0; };
     return (d.choix || []).filter(function (r) {
-      if (r.alertes || ['proteine', 'legume', 'feculent'].indexOf(r.type) >= 0) return false;
+      if (r.alertes || ['proteine', 'legume', 'feculent', 'sauce', 'entree'].indexOf(r.type) >= 0) return false;
       if (r[moment === 'soir' ? 'ecarts_soir' : 'ecarts_midi']) return false;
       if (r.moment !== 'tous' && r.moment !== moment) return false;
       if (moment === 'soir' && (d.riches || []).indexOf(r.proteine) >= 0) return false;
@@ -4167,17 +4169,24 @@
       var head = '<div class="tl-ml-ph"><span class="tl-ml-pm">' + RP_JOURSL[dt.getDay()] + ' ' + (moment === 'soir' ? 'soir' : 'midi') + '</span>' +
         '<span>' + (s.enfant ? '👦 ' : '👤 ') + rpNum(s.couverts) + ' couvert' + (s.couverts > 1 ? 's' : '') + (k ? ' · ' + k + ' kcal' : '') + (s.temps ? ' · ⏱ ' + s.temps + ' min' : '') +
         (s.pour_demain ? ' · 🥡 +' + s.pour_demain + ' gamelle' + (s.pour_demain > 1 ? 's' : '') : '') + (s.reste ? ' · 🥡 gamelle' : '') + (s.mange ? ' · <b class="tl-ml-ok">✓ mangé</b>' : '') + '</span></div>' +
-        '<div class="tl-ml-pn">' + esc(s.nom || 'Non planifié') + '</div>';
+        (s.entree ? '<div class="tl-ml-px">🥗 <small>Entrée</small> ' + esc(s.entree) + '</div>' : '') +
+        '<div class="tl-ml-pn">' + esc(s.nom || 'Non planifié') + '</div>' +
+        (s.dessert ? '<div class="tl-ml-px">' + rpDessIc(s.dessert) + ' <small>Dessert</small> ' + esc(s.dessert) + '</div>' : '');
       var rec = '';
-      if (s.reste) rec = '<div class="tl-ml-empty">Gamelle préparée' + (s.source_jour ? ' le ' + RP_JOURSL[rpDate(s.source_jour).getDay()] + ' soir' : '') + ' : rien à cuisiner.</div>';
+      var lgE = (s.lignes || []).filter(function (i) { return i.entree; }), lgP = (s.lignes || []).filter(function (i) { return !i.entree; });
+      var recE = s.entree && lgE.length ? '<div class="tl-ml-rec"><div><div class="tl-ml-lb">🥗 Entrée · ' + esc(s.entree) + '</div><ul class="tl-ml-ing">' +
+        lgE.map(function (i) { return '<li>' + rpIng(i) + '</li>'; }).join('') + '</ul></div>' +
+        '<div><div class="tl-ml-lb">Préparation de l\'entrée</div><div class="tl-ml-et">' + esc(s.entree_etapes || '—') + '</div></div></div>' : '';
+      if (s.reste) rec = recE + '<div class="tl-ml-empty">Gamelle préparée' + (s.source_jour ? ' le ' + RP_JOURSL[rpDate(s.source_jour).getDay()] + ' soir' : '') + ' : rien à cuisiner.</div>';
       else if (s.recette_id) {
-        rec = '<div class="tl-ml-rec"><div><div class="tl-ml-lb">Ingrédients (' + rpNum(s.couverts) + ' couvert' + (s.couverts > 1 ? 's' : '') + ')</div><ul class="tl-ml-ing">' +
-          (s.lignes || []).map(function (i) { return '<li>' + rpIng(i) + '</li>'; }).join('') + '</ul></div>' +
+        rec = recE + '<div class="tl-ml-rec"><div><div class="tl-ml-lb">' + (recE ? '🍽 Plat · ' : '') + 'Ingrédients (' + rpNum(s.couverts) + ' couvert' + (s.couverts > 1 ? 's' : '') + ')</div><ul class="tl-ml-ing">' +
+          lgP.map(function (i) { return '<li>' + rpIng(i) + '</li>'; }).join('') + '</ul></div>' +
           '<div><div class="tl-ml-lb">Préparation</div><div class="tl-ml-et">' + esc(s.etapes || '—') + '</div></div></div>';
       } else rec = '<div class="tl-ml-empty">' + (s.nom ? 'Pas de recette pour ce repas.' : 'Aucun plat prévu : choisissez-en un.') + '</div>';
       var btn = '<div class="tl-ml-btns">' +
         (s.recette_id || s.reste ? (s.mange ? '<button type="button" class="tl-ml-b tl-ml-undo" data-a="annuler">↶ Pas mangé</button>' : '<button type="button" class="tl-ml-b tl-ml-eat" data-a="valider">✓ Mangé</button>') : '') +
         (!s.mange ? '<button type="button" class="tl-ml-b tl-ml-chg" data-a="changer">↻ Changer</button><button type="button" class="tl-ml-b tl-ml-pick" data-a="choisir">☰ Choisir un plat</button>' : '') +
+        (!s.mange && s.entree_prevue && (s.recette_id || s.reste) ? (s.entree ? '<button type="button" class="tl-ml-b tl-ml-chg" data-a="entree">🥗 Autre entrée</button><button type="button" class="tl-ml-b" data-a="sansentree">🥗 ✕</button>' : '<button type="button" class="tl-ml-b" data-a="avecentree">🥗 Remettre l\'entrée</button>') : '') +
         (s.recette_id ? '<button type="button" class="tl-ml-b tl-ml-like' + (s.avis > 0 ? ' on' : '') + '" data-a="like">👍</button>' : '') + '</div>';
       body.innerHTML = head + '<div class="tl-ml-scroll">' + rec + '</div>' + btn;
       body.querySelectorAll('[data-a]').forEach(function (b) {
@@ -4187,6 +4196,9 @@
           else if (a === 'changer') rpAct(p, 'changer', { jour: jour, moment: moment }).then(function (nom) { if (nom) UI.toast('Nouveau plat : ' + nom); });
           else if (a === 'like') rpAct(p, 'avisRecette', { id: s.recette_id, avis: s.avis > 0 ? 0 : 1 }, s.avis > 0 ? 'Retirée des recettes aimées' : 'Ajoutée aux recettes aimées 👍');
           else if (a === 'choisir') rpPick(p, d, jour, moment);
+          else if (a === 'entree') rpAct(p, 'changerEntree', { jour: jour, moment: moment }).then(function (nom) { if (nom) UI.toast('Entrée : ' + nom); });
+          else if (a === 'sansentree') rpAct(p, 'setEntree', { jour: jour, moment: moment, valeur: 0 }, 'Pas d\'entrée pour ce repas');
+          else if (a === 'avecentree') rpAct(p, 'setEntree', { jour: jour, moment: moment, valeur: 'auto' }, 'Entrée remise');
         });
       });
     };
@@ -4306,7 +4318,9 @@
           var k = rpKcal(s);
           h += '<button type="button" class="tl-ml-c' + (s.mange ? ' done' : '') + (j === d.aujourdhui ? ' today' : '') + (s.passe && !s.mange ? ' past' : '') + (!s.nom ? ' empty' : '') + '" data-j="' + j + '" data-m="' + m + '">' +
             '<span class="tl-ml-ic">' + (s.mange ? '✓' : '') + (s.reste || s.pour_demain ? '🥡' : '') + (s.enfant ? '👦' : '') + (s.plaisir ? '🎉' : '') + '</span>' +
-            (s.nom ? (function (sp) { return '<span class="tl-ml-n"><b>' + esc(sp[0]) + '</b>' + '' + '</span>'; })(rpSplit(s.nom)) : '<span class="tl-ml-n tl-ml-add">+ choisir</span>') + (k ? '<small>' + k + ' kcal</small>' : '') + '</button>';
+            (s.entree ? '<span class="tl-ml-x">🥗 ' + esc(s.entree) + '</span>' : '') +
+            (s.nom ? (function (sp) { return '<span class="tl-ml-n"><b>' + esc(sp[0]) + '</b>' + '' + '</span>'; })(rpSplit(s.nom)) : '<span class="tl-ml-n tl-ml-add">+ choisir</span>') +
+            (s.dessert ? '<span class="tl-ml-x">' + rpDessIc(s.dessert) + ' ' + esc(s.dessert) + '</span>' : '') + (k ? '<small>' + k + ' kcal</small>' : '') + '</button>';
         });
       });
       h += '</div>';
@@ -4324,12 +4338,13 @@
       // prochain repas : midi s'il n'est pas mangé et avant 15 h, sinon soir
       var next = mi && !mi.mange && nowH < 15 ? 'midi' : (so && !so.mange ? 'soir' : null);
       var mangeK = 0;
-      var row = function (ico, lab, nom, k, cls, data) { return '<' + (data ? 'button type="button" ' + data : 'div') + ' class="tl-ml-jr ' + (cls || '') + '"><i>' + ico + '</i><span class="tl-ml-jt"><span class="tl-ml-jl">' + lab + '</span><span class="tl-ml-jn">' + esc(nom || '—') + '</span></span>' + (k ? '<em>' + k + '<small> kcal</small></em>' : '') + '</' + (data ? 'button' : 'div') + '>'; };
+      var row = function (ico, lab, nom, k, cls, data, sous) { return '<' + (data ? 'button type="button" ' + data : 'div') + ' class="tl-ml-jr ' + (cls || '') + '"><i>' + ico + '</i><span class="tl-ml-jt"><span class="tl-ml-jl">' + lab + '</span><span class="tl-ml-jn">' + esc(nom || '—') + (sous ? '<span class="tl-ml-js">' + sous + '</span>' : '') + '</span></span>' + (k ? '<em>' + k + '<small> kcal</small></em>' : '') + '</' + (data ? 'button' : 'div') + '>'; };
       var cRow = function (c, heure) { var pass = nowH >= heure; if (pass && c.kcal) mangeK += c.kcal; return row(pass ? '✓' : '○', c.label, c.texte, c.kcal ? Math.round(c.kcal) : '', pass ? 'ok' : ''); };
       var mRow = function (s, m) {
         if (!s) return '';
         var k = rpKcal(s); if (s.mange && k) mangeK += k;
-        return row(s.mange ? '✓' : (next === m ? '➜' : '○'), m === 'midi' ? 'Midi' : 'Ce soir', (s.reste || s.pour_demain ? '🥡 ' : '') + (s.enfant ? '👦 ' : '') + rpSplit(s.nom)[0], k || '', s.mange ? 'ok' : (next === m ? 'next' : ''), 'data-j="' + j + '" data-m="' + m + '"');
+        return row(s.mange ? '✓' : (next === m ? '➜' : '○'), m === 'midi' ? 'Midi' : 'Ce soir', (s.reste || s.pour_demain ? '🥡 ' : '') + (s.enfant ? '👦 ' : '') + rpSplit(s.nom)[0], k || '', s.mange ? 'ok' : (next === m ? 'next' : ''), 'data-j="' + j + '" data-m="' + m + '"',
+          [s.entree ? '🥗 ' + esc(s.entree) : '', s.dessert ? rpDessIc(s.dessert) + ' ' + esc(s.dessert) : ''].filter(Boolean).join(' · '));
       };
       var h = '<div class="tl-ml-jrs">' + (co[0] ? cRow(co[0], 11) : '') + mRow(mi, 'midi') + (co[1] ? cRow(co[1], 17) : '') + mRow(so, 'soir') + '</div>';
       var n = d.jour && d.jour.nutri;
