@@ -4338,13 +4338,13 @@
       // prochain repas : midi s'il n'est pas mangé et avant 15 h, sinon soir
       var next = mi && !mi.mange && nowH < 15 ? 'midi' : (so && !so.mange ? 'soir' : null);
       var mangeK = 0;
-      var row = function (ico, lab, nom, k, cls, data, sous) { return '<' + (data ? 'button type="button" ' + data : 'div') + ' class="tl-ml-jr ' + (cls || '') + '"><i>' + ico + '</i><span class="tl-ml-jt"><span class="tl-ml-jl">' + lab + '</span><span class="tl-ml-jn">' + esc(nom || '—') + (sous ? '<span class="tl-ml-js">' + sous + '</span>' : '') + '</span></span>' + (k ? '<em>' + k + '<small> kcal</small></em>' : '') + '</' + (data ? 'button' : 'div') + '>'; };
+      var row = function (ico, lab, nom, k, cls, data, sous) { return '<' + (data ? 'button type="button" ' + data : 'div') + ' class="tl-ml-jr ' + (cls || '') + '"><i>' + ico + '</i><span class="tl-ml-jt"><span class="tl-ml-jl">' + lab + '</span><span class="tl-ml-jn">' + esc(nom || '—') + '</span>' + (sous ? '<span class="tl-ml-js">' + sous + '</span>' : '') + '</span>' + (k ? '<em>' + k + '<small> kcal</small></em>' : '') + '</' + (data ? 'button' : 'div') + '>'; };
       var cRow = function (c, heure) { var pass = nowH >= heure; if (pass && c.kcal) mangeK += c.kcal; return row(pass ? '✓' : '○', c.label, c.texte, c.kcal ? Math.round(c.kcal) : '', pass ? 'ok' : ''); };
       var mRow = function (s, m) {
         if (!s) return '';
         var k = rpKcal(s); if (s.mange && k) mangeK += k;
         return row(s.mange ? '✓' : (next === m ? '➜' : '○'), m === 'midi' ? 'Midi' : 'Ce soir', (s.reste || s.pour_demain ? '🥡 ' : '') + (s.enfant ? '👦 ' : '') + rpSplit(s.nom)[0], k || '', s.mange ? 'ok' : (next === m ? 'next' : ''), 'data-j="' + j + '" data-m="' + m + '"',
-          [s.entree ? '🥗 ' + esc(s.entree) : '', s.dessert ? rpDessIc(s.dessert) + ' ' + esc(s.dessert) : ''].filter(Boolean).join(' · '));
+          [s.entree ? '<span>🥗 ' + esc(s.entree) + '</span>' : '', s.dessert ? '<span>' + rpDessIc(s.dessert) + ' ' + esc(s.dessert) + '</span>' : ''].filter(Boolean).join(''));
       };
       var h = '<div class="tl-ml-jrs">' + (co[0] ? cRow(co[0], 11) : '') + mRow(mi, 'midi') + (co[1] ? cRow(co[1], 17) : '') + mRow(so, 'soir') + '</div>';
       var n = d.jour && d.jour.nutri;
