@@ -4384,7 +4384,9 @@
     if (cleanId(t.eqId)) {
       dzAjax('targets', {}).then(function (list) {
         targets = list || [];
-        var cur = targets.filter(function (x) { return String(x.id) === String(eqId); })[0] || targets.filter(function (x) { return String(x.id) === cleanId(t.eqId); })[0];
+        var base = cleanId(t.eqId);
+        var cur = targets.filter(function (x) { return String(x.id) === String(eqId); })[0] ||
+          targets.filter(function (x) { return String(x.id) === base || String(x.id).indexOf(base + ':') === 0; })[0] || targets[0];
         menu.innerHTML = targets.map(function (x) { return '<button type="button" data-id="' + x.id + '">' + (x.group ? DZ_ICONS.group : DZ_ICONS.volUp) + '<span>' + esc(x.echo || x.name) + '</span>' + (x.group ? '<small>groupe</small>' : '') + '</button>'; }).join('');
         [].forEach.call(menu.children, function (m) {
           m.addEventListener('click', function (e) {
