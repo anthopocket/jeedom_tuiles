@@ -4119,6 +4119,7 @@
     volUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>',
     note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
     flow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1"/><path d="M2 13c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1"/><path d="M2 18c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1"/></svg>',
+    group: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="8.5" height="16" rx="2"/><rect x="13.5" y="4" width="8.5" height="16" rx="2"/><circle cx="6.25" cy="14" r="2.2" fill="#000" fill-opacity=".35"/><circle cx="17.75" cy="14" r="2.2" fill="#000" fill-opacity=".35"/></svg>',
     heart: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4.5 6.2 4.5c2.3 0 3.8 1.3 4.8 2.8h2c1-1.5 2.5-2.8 4.8-2.8 3.9 0 5.8 3.9 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>'
   };
 
@@ -4166,7 +4167,9 @@
       '</div>');
     api.body.appendChild(box);
     var q = function (x) { return box.querySelector(x); };
-    var eqId = cleanId(t.eqId);
+    var eqId = cleanId(t.eqId), tKey = 'tl_dz_target_' + (t.id || eqId);
+    try { eqId = root.localStorage.getItem(tKey) || eqId; } catch (e) { }
+    var modes = { shuffle: false, repeat: false };
     var playing = false, cache = {}, curTab = tabs.length ? tabs[0].k : '', vol = null, lastCover = null, timer = null;
     var toast = function (m) { var e2 = el('div', 'tl-dz-toast', esc(m)); box.appendChild(e2); setTimeout(function () { e2.classList.add('out'); }, 1500); setTimeout(function () { if (e2.parentNode) e2.parentNode.removeChild(e2); }, 1900); };
     var setPlaying = function (v) {
@@ -4271,7 +4274,20 @@
     };
     /* ---- événements ---- */
     [].forEach.call(box.querySelectorAll('[data-c]'), function (b) {
-      b.addEventListener('click', function (e) { e.stopPropagation(); control(b.getAttribute('data-c')); });
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var c = b.getAttribute('data-c');
+        if (c === 'shuffle' || c === 'repeat') {
+          if (!mustEq()) return;
+          modes[c] = !modes[c];
+          b.classList.toggle('tl-dz-act', modes[c]);
+          dzAjax('control', { eqLogic_id: eqId, what: modes[c] ? c : c + '_off' }).then(function () {
+            toast((c === 'shuffle' ? 'Aléatoire ' : 'Répéter ') + (modes[c] ? 'activé' : 'désactivé'));
+          }, function (err) { UI.toast(err.message, 'error'); });
+          return;
+        }
+        control(c);
+      });
     });
     q('.tl-dz-main').addEventListener('click', function (e) {
       e.stopPropagation();
@@ -4302,10 +4318,38 @@
       }, { passive: false });
     }
     if (!compact && curTab) loadTab(curTab);
-    // nom de l'Echo
-    if (eqId) {
-      dzAjax('echo', { eqLogic_id: eqId }).then(function (r) { if (r && r.name) q('.tl-dz-echo').innerHTML = DZ_ICONS.volUp + '<span>' + esc(r.name) + '</span>'; }, function () {});
+    // où jouer : Echo ou groupe multipièce (choix mémorisé sur cet appareil)
+    var targets = [], menu = el('div', 'tl-dz-menu');
+    box.appendChild(menu);
+    var showTarget = function (tg) { q('.tl-dz-echo').innerHTML = (tg.group ? DZ_ICONS.group : DZ_ICONS.volUp) + '<span>' + esc(tg.echo || tg.name) + '</span>' + (targets.length > 1 ? '<b>▾</b>' : ''); };
+    var pick = function (tg) {
+      eqId = String(tg.id);
+      try { root.localStorage.setItem(tKey, eqId); } catch (e) { }
+      showTarget(tg);
+      [].forEach.call(menu.children, function (m) { m.classList.toggle('on', m.getAttribute('data-id') === eqId); });
+    };
+    if (cleanId(t.eqId)) {
+      dzAjax('targets', {}).then(function (list) {
+        targets = list || [];
+        var cur = targets.filter(function (x) { return String(x.id) === String(eqId); })[0] || targets.filter(function (x) { return String(x.id) === cleanId(t.eqId); })[0];
+        menu.innerHTML = targets.map(function (x) { return '<button type="button" data-id="' + x.id + '">' + (x.group ? DZ_ICONS.group : DZ_ICONS.volUp) + '<span>' + esc(x.echo || x.name) + '</span>' + (x.group ? '<small>groupe</small>' : '') + '</button>'; }).join('');
+        [].forEach.call(menu.children, function (m) {
+          m.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var tg = targets.filter(function (x) { return String(x.id) === m.getAttribute('data-id'); })[0];
+            if (tg) { pick(tg); toast('Lecture sur ' + (tg.echo || tg.name)); }
+            box.classList.remove('tl-dz-menuon');
+          });
+        });
+        if (cur) pick(cur);
+      }, function () { });
     }
+    q('.tl-dz-echo').addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (p.opts.edit || targets.length < 2) return;
+      box.classList.toggle('tl-dz-menuon');
+    });
+    box.addEventListener('click', function () { box.classList.remove('tl-dz-menuon'); });
     var lastNow = null;
     return function (id) {
       var now = p.val(t.cmdNow), cover = p.val(t.cmdCover);

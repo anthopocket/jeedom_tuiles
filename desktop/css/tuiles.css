@@ -2124,11 +2124,11 @@ button.tl-ml-jr { cursor: pointer; }
 .tl-dz-sub { font-size: 3.3cqmin; opacity: .72; margin-top: .6cqmin; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-dz-echo { display: inline-flex; align-items: center; gap: 1cqmin; margin-top: 1.6cqmin; padding: .6cqmin 2cqmin; border-radius: 99px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .12); font-size: 2.5cqmin; font-weight: 600; max-width: 100%; backdrop-filter: blur(6px); }
 .tl-dz-echo:empty { display: none; }
-.tl-dz-echo svg { width: 2.8cqmin; height: 2.8cqmin; flex-shrink: 0; color: var(--dz-acc2); }
+.tl-dz-echo svg { width: 2.8cqmin; height: 2.8cqmin; flex-shrink: 0; color: var(--dz-acc2); fill: var(--dz-acc2); }
 .tl-dz-echo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .tl-dz-ctrl { grid-area: ctrl; display: flex; align-items: center; justify-content: center; gap: 2.5cqmin; }
-.tl-dz-b { width: 9.5cqmin; height: 9.5cqmin; border: 0; padding: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .15s ease, background .2s, opacity .2s; }
+.tl-dz-b { position: relative; width: 9.5cqmin; height: 9.5cqmin; border: 0; padding: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .15s ease, background .2s, opacity .2s; }
 .tl-dz-b svg { width: 56%; height: 56%; fill: currentColor; }
 .tl-dz-b:hover { background: rgba(255, 255, 255, .1); }
 .tl-dz-b:active { transform: scale(.86); }
@@ -2220,3 +2220,16 @@ button.tl-ml-jr { cursor: pointer; }
 .tl-dz-compact .tl-dz-ctrl { gap: 1cqw; }
 .tl-dz-compact .tl-dz-b { width: min(26cqh, 9cqw); height: min(26cqh, 9cqw); }
 .tl-dz-compact .tl-dz-main { width: min(40cqh, 13cqw); height: min(40cqh, 13cqw); }
+
+/* Tuile Deezer : choix de l'Echo / du groupe, bascules aléatoire et répéter */
+.tl-dz-echo { cursor: pointer; }
+.tl-dz-echo b { font-size: 2.4cqmin; opacity: .7; margin-left: .4cqmin; }
+.tl-dz-menu { display: none; position: absolute; z-index: 6; top: 4cqmin; left: 50%; transform: translateX(-50%); min-width: 45%; max-height: 70%; overflow-y: auto; padding: 1.2cqmin; border-radius: 2.5cqmin; background: rgba(28, 28, 38, .96); backdrop-filter: blur(12px); box-shadow: 0 2cqmin 6cqmin rgba(0, 0, 0, .6); border: 1px solid rgba(255, 255, 255, .08); animation: tl-dz-in .25s ease; }
+.tl-dz-menuon .tl-dz-menu { display: block; }
+.tl-dz-menu button { display: flex; align-items: center; gap: 2cqmin; width: 100%; padding: 2cqmin 2.5cqmin; border: 0; border-radius: 1.6cqmin; background: none; font-size: 3.2cqmin; font-weight: 600; cursor: pointer; text-align: left; }
+.tl-dz-menu button:hover { background: rgba(255, 255, 255, .08); }
+.tl-dz-menu button.on { color: var(--dz-acc2); }
+.tl-dz-menu button svg { width: 3.6cqmin; height: 3.6cqmin; flex-shrink: 0; fill: currentColor; }
+.tl-dz-menu small { margin-left: auto; font-size: 2.4cqmin; opacity: .5; }
+.tl-dz-act { opacity: 1 !important; color: var(--dz-acc2); background: rgba(255, 255, 255, .1); }
+.tl-dz-act::after { content: ''; position: absolute; width: .9cqmin; height: .9cqmin; border-radius: 50%; background: var(--dz-acc2); margin-top: 6.5cqmin; }
