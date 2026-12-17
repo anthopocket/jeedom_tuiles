@@ -4392,7 +4392,15 @@
           m.addEventListener('click', function (e) {
             e.stopPropagation();
             var tg = targets.filter(function (x) { return String(x.id) === m.getAttribute('data-id'); })[0];
-            if (tg) { pick(tg); toast('Lecture sur ' + (tg.echo || tg.name)); }
+            if (tg) {
+              var from = eqId;
+              pick(tg);
+              if (playing && String(from) !== String(eqId) && String(from).split(':')[0] === String(eqId).split(':')[0]) {
+                dzAjax('transfer', { eqLogic_id: eqId, from: from }).then(function () { toast('Musique basculée sur ' + (tg.echo || tg.name)); }, function (err) { UI.toast(err.message, 'error'); });
+              } else {
+                toast('Lecture sur ' + (tg.echo || tg.name));
+              }
+            }
             box.classList.remove('tl-dz-menuon');
           });
         });
