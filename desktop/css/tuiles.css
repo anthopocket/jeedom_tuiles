@@ -2277,3 +2277,14 @@ button.tl-ml-jr { cursor: pointer; }
 .tl-dz-lp svg { width: 45%; height: 45%; fill: #fff; margin-left: 10%; }
 .tl-dz-li:hover .tl-dz-lp { background: linear-gradient(135deg, var(--dz-acc), var(--dz-acc2)); opacity: 1; }
 .tl-dz-wide .tl-dz-ptop span, .tl-dz-wide .tl-dz-ph { font-size: min(3.8cqh, 1.9cqw); }
+
+/* Tuile Deezer : filtres de recherche */
+.tl-dz-chips { display: flex; gap: 1.4cqmin; overflow-x: auto; scrollbar-width: none; margin-top: 1.6cqmin; }
+.tl-dz-chips::-webkit-scrollbar { display: none; }
+.tl-dz-tile .tl-dz .tl-dz-chip { flex-shrink: 0; padding: .9cqmin 2.6cqmin; border-radius: 99px !important; border: 1px solid rgba(255, 255, 255, .3); background: transparent; font-size: 2.6cqmin; font-weight: 600; cursor: pointer; }
+.tl-dz-tile .tl-dz .tl-dz-chip.on { background: #fff; color: #111 !important; border-color: #fff; }
+.tl-dz-shelf > .tl-dz-ph:first-child { margin-top: 0; }
+.tl-dz-wide .tl-dz-chip { font-size: min(3cqh, 1.5cqw) !important; }
+.tl-dz-searching .tl-dz-quick { display: none; }
+.tl-dz-noimg { width: 8.5cqmin; height: 8.5cqmin; border-radius: 1cqmin; flex-shrink: 0; background: #2a2440; display: flex; align-items: center; justify-content: center; }
+.tl-dz-noimg svg { width: 45%; height: 45%; fill: rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .35); }

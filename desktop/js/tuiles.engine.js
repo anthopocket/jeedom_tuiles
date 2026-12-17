@@ -4161,7 +4161,9 @@
           '<button type="button" class="tl-dz-q tl-dz-q2" data-q="favorites">' + DZ_ICONS.heart + '<span>Coups de cœur</span></button>' +
         '</div>' +
         '<div class="tl-dz-tabs">' + tabs.map(function (x, i) { return '<button type="button" class="tl-dz-tab' + (i === 0 ? ' on' : '') + '" data-k="' + x.k + '">' + x.l + '</button>'; }).join('') + '</div>' +
-        '<div class="tl-dz-search"><input type="search" placeholder="Artiste, titre, album…"></div>' +
+        '<div class="tl-dz-search"><input type="search" placeholder="Artiste, titre, album…">' +
+          '<div class="tl-dz-chips">' + [['', 'Tout'], ['track', 'Titres'], ['artist', 'Artistes'], ['album', 'Albums'], ['playlist', 'Playlists'], ['radio', 'Mixes']].map(function (c, i) {
+            return '<button type="button" class="tl-dz-chip' + (i === 0 ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div></div>' +
         '<div class="tl-dz-shelf"><div class="tl-dz-msg">Chargement…</div></div>' +
         '<div class="tl-dz-page"></div>' +
       '</div>');
@@ -4233,7 +4235,7 @@
     var row = function (it, n) {
       var r = el('button', 'tl-dz-li');
       r.type = 'button';
-      r.innerHTML = (n ? '<span class="tl-dz-n">' + n + '</span>' : '<img loading="lazy" src="' + esc(it.img || it.big || '') + '" alt="">') +
+      r.innerHTML = (n ? '<span class="tl-dz-n">' + n + '</span>' : (it.img || it.big ? '<img loading="lazy" src="' + esc(it.img || it.big) + '" alt="">' : '<span class="tl-dz-noimg">' + DZ_ICONS.note + '</span>')) +
         '<span class="tl-dz-lt"><b>' + esc(it.title) + '</b><small>' + (it.explicit ? '<i>E</i>' : '') + esc(it.sub || '') + '</small></span>' +
         (it.duration ? '<span class="tl-dz-dur">' + esc(it.duration) + '</span>' : '') + '<span class="tl-dz-lp">' + DZ_ICONS.play + '</span>';
       r.addEventListener('click', function (e) { e.stopPropagation(); if (OPEN[it.type]) openPage(it); else play(it); });
@@ -4301,20 +4303,35 @@
         if (curTab === k) renderShelf(flatten(d, tab));
       }, function (e) { if (curTab === k) shelf.innerHTML = '<div class="tl-dz-msg">' + esc(e.message) + '</div>'; });
     };
-    var sTimer = null, lastQ = '';
+    var sTimer = null, lastQ = '', sFilter = '';
     var runSearch = function (txt) {
       txt = String(txt || '').trim();
       lastQ = txt;
       if (!txt) { renderShelf([]); return; }
       shelf.innerHTML = '<div class="tl-dz-msg"><span class="tl-dz-spin"></span></div>';
-      dzAjax('view', { view: 'search', q: txt }).then(function (d) {
-        if (curTab !== 'search' || lastQ !== txt) return;
-        var order = { artist: 0, album: 1, playlist: 2, track: 3, radio: 4 }, out = [];
-        (d.sections || []).forEach(function (sec) { (sec.items || []).forEach(function (it) { out.push(it); }); });
-        out.sort(function (a, b) { return (order[a.type] || 9) - (order[b.type] || 9); });
-        renderShelf(out.slice(0, 40));
+      var f = sFilter;
+      dzAjax('view', { view: 'search', id: f, q: txt }).then(function (d) {
+        if (curTab !== 'search' || lastQ !== txt || sFilter !== f) return;
+        var secs = (d.sections || []).filter(function (x) { return x.items && x.items.length; });
+        if (!secs.length) { shelf.innerHTML = '<div class="tl-dz-msg">Aucun résultat</div>'; return; }
+        shelf.innerHTML = '';
+        secs.forEach(function (sec) {
+          if (!f && sec.title) shelf.appendChild(el('div', 'tl-dz-ph', esc(sec.title)));
+          var tracks = sec.items[0] && sec.items[0].type === 'track';
+          var box2 = el('div', tracks ? 'tl-dz-list' : 'tl-dz-grid' + (f ? '' : ' tl-dz-grid-s'));
+          sec.items.forEach(function (x) { box2.appendChild(tracks ? row(x, 0) : card(x)); });
+          shelf.appendChild(box2);
+        });
       }, function (e) { shelf.innerHTML = '<div class="tl-dz-msg">' + esc(e.message) + '</div>'; });
     };
+    [].forEach.call(box.querySelectorAll('.tl-dz-chip'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        sFilter = b.getAttribute('data-f');
+        [].forEach.call(box.querySelectorAll('.tl-dz-chip'), function (x) { x.classList.toggle('on', x === b); });
+        runSearch(q('.tl-dz-search input').value);
+      });
+    });
     /* ---- événements ---- */
     [].forEach.call(box.querySelectorAll('[data-c]'), function (b) {
       b.addEventListener('click', function (e) {
