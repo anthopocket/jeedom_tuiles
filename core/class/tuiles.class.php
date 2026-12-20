@@ -1086,8 +1086,9 @@ class tuiles extends eqLogic {
 				'source' => $src,
 				'past' => $date < $today,
 				'today' => $date == $today,
-				'leave' => (bool) preg_match('/cong/iu', $src),
-				'holiday' => (bool) preg_match('/f[ée]ri/iu', $src),
+				// congé / férié lus dans le calendrier du Réveil : visibles même sous une exception (qui passe devant dans la source)
+				'leave' => (bool) preg_match('/cong/iu', $src) || (class_exists('reveilCalendar') && method_exists('reveilCalendar', 'isPersonalLeave') && reveilCalendar::isPersonalLeave($date) !== false),
+				'holiday' => (bool) preg_match('/f[ée]ri/iu', $src) || (class_exists('reveilCalendar') && method_exists('reveilCalendar', 'isFerie') && reveilCalendar::isFerie($date) !== false),
 				'exception' => (bool) preg_match('/exception|absence/iu', $src),
 				'child' => $child,
 				'dayProfile' => $prof,

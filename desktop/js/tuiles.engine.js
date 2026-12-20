@@ -6584,10 +6584,11 @@
           var meLine = two && (d.time || d.remi) ? '<b class="tl-rp-me"><span class="tl-rp-ini">' + ini(nm.me) + '</span>' + (d.time ? esc(d.time) : '—') + '</b>' : '<b>' + (d.time ? esc(d.time) : '—') + '</b>';
           var kidLine = two && (d.remi || d.remiForced) ? '<b class="tl-rp-kid' + (d.remiForced ? ' tl-rp-forced' : '') + '"><span class="tl-rp-ini">' + ini(nm.remi) + '</span>' + (d.remi ? esc(d.remi) : '—') + '</b>' : '';
           var c = el('div', cls.join(' ') + (two ? ' tl-rp-two' : ''), d.past ? '' : '<span class="tl-rp-n">' + parseInt(d.date.slice(8), 10) + '</span>' + meLine + kidLine + (d.dayProfile ? '<i>' + esc(d.dayProfile) + '</i>' : ''));
-          c.title = (d.source || '') + (two && d.remi ? ' · ' + (nm.remi || 'Rémi') + ' ' + d.remi + (d.remiForced ? ' (heure forcée)' : '') : '');
+          var srcTxt = (d.source || '') + (!/^(conges|ferie)/.test(d.source || '') ? (d.leave ? ' · congé' : '') + (d.holiday ? ' · férié' : '') : '');
+          c.title = srcTxt + (two && d.remi ? ' · ' + (nm.remi || 'Rémi') + ' ' + d.remi + (d.remiForced ? ' (heure forcée)' : '') : '');
           if (!d.past) c.addEventListener('click', function (e) {
             e.stopPropagation();
-            if (!mode.m || busy || p.opts.edit) { if (!mode.m && d.source) UI.toast(d.date.split('-').reverse().join('/') + ' : ' + (d.time || 'pas de réveil') + ' (' + d.source + ')'); return; }
+            if (!mode.m || busy || p.opts.edit) { if (!mode.m && d.source) UI.toast(d.date.split('-').reverse().join('/') + ' : ' + (d.time || 'pas de réveil') + ' (' + srcTxt + ')'); return; }
             if (mode.m === 'time') { timeEdit(d); return; }
             busy = true;
             c.classList.add('tl-rp-busy');
