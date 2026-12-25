@@ -4139,6 +4139,7 @@
           '<div class="tl-dz-eq"><i></i><i></i><i></i><i></i></div>' +
           '<div class="tl-dz-title">Rien en cours</div>' +
           '<div class="tl-dz-sub">Choisissez une playlist</div>' +
+          '<div class="tl-dz-time" style="font-size:11px;opacity:.75;font-variant-numeric:tabular-nums"></div>' +
           '<div class="tl-dz-echo"></div>' +
         '</div>' +
         '<div class="tl-dz-ctrl">' +
@@ -4192,6 +4193,11 @@
         box.classList.toggle('tl-dz-hascover', !!cover);
         c.classList.remove('tl-dz-pop'); void c.offsetWidth; c.classList.add('tl-dz-pop');
       }
+    };
+    var fmtTime = function (sec) { sec = Math.max(0, Math.floor(Number(sec) || 0)); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60); };
+    var paintTime = function (pos, dur) {
+      var tEl = q('.tl-dz-time');
+      tEl.textContent = dur > 0 ? fmtTime(pos) + ' / ' + fmtTime(dur) : '';
     };
     var showVol = function (v) {
       vol = v;
@@ -4418,7 +4424,11 @@
       var now = p.val(t.cmdNow), cover = p.val(t.cmdCover);
       if (now === undefined && cover === undefined) return;
       paintNow(now, cover || '');
-      if (lastNow !== null && id && String(id) === cleanId(t.cmdNow) && now !== lastNow && now) setPlaying(true);
+      // État réel (plugin Deezer, relayé depuis Alexa Lecteur) : pause ou lecture
+      var etat = p.val(t.cmdEtat);
+      if (etat !== undefined && etat !== null && etat !== '') setPlaying(String(etat) === 'playing');
+      else if (lastNow !== null && id && String(id) === cleanId(t.cmdNow) && now !== lastNow && now) setPlaying(true);
+      paintTime(Number(p.val(t.cmdPos)) || 0, Number(p.val(t.cmdDur)) || 0);
       lastNow = now;
     };
   };

@@ -1820,7 +1820,7 @@
   function fillDeezer(obj, eqId) {
     return T.ajax('eqCmds', { id: eqId }).then(function (r) {
       var cmds = (r && r.cmds) || [], ids = [];
-      [['cmdNow', 'nowplaying'], ['cmdCover', 'cover']].forEach(function (m) {
+      [['cmdNow', 'nowplaying'], ['cmdCover', 'cover'], ['cmdEtat', 'etat'], ['cmdPos', 'position'], ['cmdDur', 'duree']].forEach(function (m) {
         var c = cmds.filter(function (x) { return x.logicalId === m[1]; })[0];
         if (c) { obj[m[0]] = String(c.id); ids.push(String(c.id)); } else delete obj[m[0]];
       });
