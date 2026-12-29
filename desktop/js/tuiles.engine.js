@@ -7,7 +7,7 @@
   'use strict';
   if (root.Tuiles && root.Tuiles.version) return;
 
-  var VERSION = '1.82.3';
+  var VERSION = '1.84.1';
   var AJAX_URL = 'plugins/tuiles/core/ajax/tuiles.ajax.php';
   var PROXY_URL = 'plugins/tuiles/core/php/camProxy.php';
   var TOKENS = ['ok', 'warn', 'alert', 'info', 'neutral', 'on', 'off', 'text', 'title'];
@@ -5033,7 +5033,297 @@
     return CE_ICO.dot;
   }
 
+  /* ---- Chauffe-eau en tableau de bord plein écran (style « tableau ») ---- */
+  var CED_W = 1640, CED_H = 1000;
+  function ceDash(p, t, api) {
+    api.el.classList.add('tl-ced-tile');
+    var host = el('div', 'tl-ced-host');
+    var cv = el('div', 'tl-ced');
+    var uid = 'ced' + Math.random().toString(36).slice(2, 8);
+    var bubs = '';
+    for (var i = 0; i < 10; i++) bubs += '<circle class="tl-ced-bub" cx="' + (60 + (i * 47) % 150) + '" cy="780" r="' + (3 + (i % 3) * 2) + '" style="animation-delay:' + (i * 0.41).toFixed(2) + 's"/>';
+    cv.innerHTML =
+      '<div class="tl-ced-hd"><b class="tl-ced-title"></b><span class="tl-ced-pill"></span></div>' +
+      '<div class="tl-ced-left">' +
+        '<svg class="tl-ced-tank" viewBox="0 0 270 800"><defs><linearGradient id="' + uid + 'g" x1="0" y1="0" x2="0" y2="1"><stop class="tl-ced-st" offset="0"/><stop class="tl-ced-sb" offset="1"/></linearGradient>' +
+        '<clipPath id="' + uid + 'c"><rect x="10" y="10" width="250" height="780" rx="120"/></clipPath></defs>' +
+        '<rect x="10" y="10" width="250" height="780" rx="120" fill="url(#' + uid + 'g)" class="tl-ced-body"/>' +
+        '<g clip-path="url(#' + uid + 'c)">' + bubs + '</g>' +
+        '<rect x="10" y="10" width="250" height="780" rx="120" class="tl-ced-rim"/>' +
+        '<text x="135" y="140" class="tl-ced-tt">–</text><text x="135" y="178" class="tl-ced-tl">en haut</text>' +
+        '<text x="135" y="690" class="tl-ced-tb">–</text><text x="135" y="726" class="tl-ced-tl tl-ced-tbl">en bas</text></svg>' +
+        '<div class="tl-ced-lv"></div>' +
+      '</div>' +
+      '<div class="tl-ced-cards">' +
+        '<div class="tl-ced-c tl-ced-hot" data-c="top"><div class="tl-ced-k">EAU CHAUDE</div><div class="tl-ced-v tl-ced-big"><b>–</b><small>°C</small></div></div>' +
+        '<div class="tl-ced-c tl-ced-set"><div class="tl-ced-k">CONSIGNE</div><div class="tl-ced-v"><b>–</b><small>°C</small></div></div>' +
+        '<div class="tl-ced-c tl-ced-pw" data-c="pw"><div class="tl-ced-k">PUISSANCE</div><div class="tl-ced-v"><b>–</b><small>W</small></div></div>' +
+        '<div class="tl-ced-c tl-ced-niv"><div class="tl-ced-k">NIVEAU</div><div class="tl-ced-v"><b>–</b><small></small></div></div>' +
+      '</div>' +
+      '<div class="tl-ced-mid">' +
+        '<div class="tl-ced-c tl-ced-day"><div class="tl-ced-k">AUJOURD\'HUI</div><div class="tl-ced-v"><b>–</b><small>kWh</small></div>' +
+          '<div class="tl-ced-split"><i class="tl-ced-sp"></i><i class="tl-ced-sr"></i></div><div class="tl-ced-leg"></div></div>' +
+        '<div class="tl-ced-c tl-ced-tot"><div class="tl-ced-k">COMPTEUR TOTAL</div><div class="tl-ced-v"><b>–</b><small>kWh</small></div>' +
+          '<div class="tl-ced-split"><i class="tl-ced-sp"></i><i class="tl-ced-sr"></i></div><div class="tl-ced-leg"></div></div>' +
+      '</div>' +
+      '<div class="tl-ced-c tl-ced-cur"><div class="tl-ced-k">TEMPÉRATURE DU BALLON · 24 H</div><div class="tl-ced-svg"></div></div>' +
+      '<div class="tl-ced-sls"></div>' +
+      '<div class="tl-ced-btns"><div class="tl-ced-acts"></div>' +
+        '<div class="tl-ced-cons"><button type="button" class="tl-ced-b tl-ced-minus">−</button><span class="tl-ced-cs">–</span><button type="button" class="tl-ced-b tl-ced-plus">+</button></div>' +
+        '<div class="tl-ced-foot"></div></div>';
+    host.appendChild(cv);
+    api.body.appendChild(host);
+    var q = function (c) { return cv.querySelector(c); };
+    q('.tl-ced-title').textContent = t.title || 'Chauffe-eau';
+    if (!cleanId(t.cmdBottom)) { q('.tl-ced-tb').style.display = 'none'; q('.tl-ced-tbl').style.display = 'none'; }
+    var f1 = function (v) { return String(Math.round(parseFloat(v) * 10) / 10).replace('.', ','); };
+    var fk = function (v) { return v >= 100 ? Math.round(v).toLocaleString('fr-FR') : f1(v); };
+
+    /* --- consigne (même principe que le chauffe-eau compact) --- */
+    var step = Math.max(0.1, num(t.ceStep, 1)), pending = null, timer = null, lastSent = null;
+    var rng = function () {
+      var am = p.meta(t.cmdSet) || {}, im = p.meta(cleanId(t.cmdSetInfo) || cleanId(am.linked)) || {};
+      var lo = num(t.ceMin, num(am.minValue, num(im.minValue, 40))), hi = num(t.ceMax, num(am.maxValue, num(im.maxValue, 65)));
+      return hi > lo ? [lo, hi] : [40, 65];
+    };
+    var setpoint = function () {
+      if (pending !== null) return pending;
+      var v = p.val(t.cmdSetInfo);
+      if (!isNum(v) && t.cmdSet) { var m = p.meta(t.cmdSet); if (m && m.linked) v = p.val(m.linked); }
+      return isNum(v) ? parseFloat(v) : lastSent;
+    };
+    var send = function () {
+      if (pending === null) return;
+      var v = lastSent = pending;
+      p.exec(t.cmdSet, { slider: v }).then(function () {
+        setTimeout(function () { pending = null; paint(); }, 1500);
+      }, function (err) { pending = null; paint(); UI.toast(err.message, 'error'); });
+    };
+    var change = function (d) {
+      var r = rng(), cur = setpoint();
+      if (cur === null) cur = r[0];
+      pending = parseFloat(Math.max(r[0], Math.min(r[1], Math.round((cur + d) / step) * step)).toFixed(2));
+      paint();
+      clearTimeout(timer);
+      timer = setTimeout(send, 900);
+    };
+    if (cleanId(t.cmdSet) && !p.opts.edit) {
+      q('.tl-ced-minus').addEventListener('click', function (e) { e.stopPropagation(); change(-step); });
+      q('.tl-ced-plus').addEventListener('click', function (e) { e.stopPropagation(); change(step); });
+    } else if (!cleanId(t.cmdSet)) q('.tl-ced-cons').style.display = 'none';
+
+    /* --- boutons --- */
+    var buttons = [];
+    if (cleanId(t.cmdBoost)) buttons.push({ label: t.boostLabel || 'Boost', cmd: t.cmdBoost, info: t.cmdBoostInfo });
+    (t.options || []).slice(0, 5).forEach(function (o) { if (o && cleanId(o.cmdAction)) buttons.push({ label: o.label || 'Action', cmd: o.cmdAction, value: o.value }); });
+    buttons.forEach(function (bt) {
+      var b = el('button', 'tl-ced-b tl-ced-act', '<i>' + ceIcon(bt.label) + '</i><span>' + esc(bt.label) + '</span>');
+      b.type = 'button';
+      bt.el = b;
+      if (!p.opts.edit) b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        p.run(api, bt.cmd, isSet(bt.value) && bt.value !== '' ? { slider: bt.value } : {}, { confirm: t.confirm });
+      });
+      q('.tl-ced-acts').appendChild(b);
+    });
+
+    /* --- réglages à curseur (Confort, Vacances…) --- */
+    var sls = [];
+    (t.ceSliders || []).slice(0, 4).forEach(function (o) {
+      if (!o || !cleanId(o.cmdAction)) return;
+      var am = p.meta(o.cmdAction) || {}, info = cleanId(o.cmdInfo) || cleanId(am.linked);
+      var mi = num(o.sMin, num(am.minValue, 0)), ma = num(o.sMax, num(am.maxValue, 100)), st = num(o.sStep, 1);
+      if (!(st > 0)) st = 1;
+      if (ma <= mi) ma = mi + 100;
+      var c = el('div', 'tl-ced-c tl-ced-sl', '<div class="tl-ced-slh"><span class="tl-ced-k"></span><b>–</b></div><input type="range">');
+      c.querySelector('.tl-ced-k').textContent = (o.label || am.name || '').toUpperCase();
+      var inp = c.querySelector('input'), vb = c.querySelector('b');
+      inp.min = mi; inp.max = ma; inp.step = st;
+      var unit = isSet(o.unit) ? o.unit : (am.unite || '');
+      var x = { info: info, act: o.cmdAction, inp: inp, vb: vb, unit: unit, local: null, mi: mi };
+      var show = function (v) { vb.textContent = isNum(v) ? String(Math.round(parseFloat(v) * 100) / 100).replace('.', ',') + (unit ? ' ' + unit : '') : '–'; };
+      x.show = show;
+      ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(function (ev) { inp.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
+      inp.addEventListener('input', function () { show(inp.value); });
+      inp.addEventListener('change', function () {
+        x.local = parseFloat(inp.value);
+        p.run(api, o.cmdAction, { slider: x.local }, { confirm: t.confirm });
+      });
+      if (p.opts.edit) inp.disabled = true;
+      q('.tl-ced-sls').appendChild(c);
+      sls.push(x);
+    });
+    if (sls.length) cv.classList.add('tl-ced-hassl'); else q('.tl-ced-sls').style.display = 'none';
+
+    /* --- infos du bas --- */
+    var extra = [];
+    for (var j = 1; j <= 6; j++) {
+      if (!cleanId(t['cmdX' + j])) continue;
+      var sp = el('span', '', '<em></em> <b></b>');
+      sp.querySelector('em').textContent = t['lab' + j] || ((p.meta(t['cmdX' + j]) || {}).name) || '';
+      q('.tl-ced-foot').appendChild(sp);
+      extra.push({ id: t['cmdX' + j], b: sp.querySelector('b') });
+    }
+
+    /* --- compteurs : valeur à minuit pour « aujourd'hui » --- */
+    var cumIds = [cleanId(t.cmdKwhPac), cleanId(t.cmdKwhRes)].filter(function (x) { return x; });
+    var base = {}, baseDay = '', asking = false;
+    var today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+    var askBase = function () {
+      if (!cumIds.length || asking) return;
+      asking = true;
+      ajax('dayStart', { ids: cumIds }).then(function (r) { asking = false; base = (r && r.cmds) || {}; baseDay = today(); paint(); }, function () { asking = false; baseDay = today(); });
+    };
+    var kwh = function (id) { var v = enVal(p, id); return v === null ? null : v; };
+    var dayOf = function (id) {
+      var v = kwh(id), b = base[cleanId(id)];
+      if (v === null || !b || !isNum(b.base)) return null;
+      var bv = parseFloat(b.base), m = p.meta(id);
+      if (/^wh$/i.test(String((m && m.unite) || '').trim())) bv = bv / 1000;
+      return Math.max(0, v - bv);
+    };
+    var splitPaint = function (box, a, b) {
+      var tot = (a || 0) + (b || 0);
+      box.querySelector('b').textContent = (a === null && b === null) ? '–' : fk(tot);
+      box.querySelector('.tl-ced-sp').style.flex = String(Math.max(a || 0, tot ? 0 : 1));
+      box.querySelector('.tl-ced-sr').style.flex = String(b || 0);
+      var pc = function (x) { return tot > 0 ? ' · ' + Math.round(x / tot * 100) + ' %' : ''; };
+      box.querySelector('.tl-ced-leg').innerHTML =
+        (cleanId(t.cmdKwhPac) ? '<span><i class="tl-ced-lp"></i>PAC ' + (a === null ? '–' : fk(a)) + (box.classList.contains('tl-ced-tot') ? pc(a || 0) : '') + '</span>' : '') +
+        (cleanId(t.cmdKwhRes) ? '<span><i class="tl-ced-lr"></i>résistance ' + (b === null ? '–' : fk(b)) + (box.classList.contains('tl-ced-tot') ? pc(b || 0) : '') + '</span>' : '');
+    };
+    if (!cumIds.length) q('.tl-ced-mid').style.display = 'none';
+
+    /* --- courbe 24 h --- */
+    var curId = cleanId(t.cmdCurve) || cleanId(t.cmdTop), curPts = null, heatPts = null, curAt = 0;
+    var drawCurve = function () {
+      var box = q('.tl-ced-svg'), W = 1180, H = box.clientHeight || 330;
+      if (!curPts || !curPts.length) { box.innerHTML = '<div class="tl-ced-none">' + (curPts ? 'Pas encore d\'historique : cochez « Historiser » sur la température du haut.' : '') + '</div>'; return; }
+      var now = Date.now(), t0 = now - 24 * 3600000;
+      var vals = curPts.map(function (x) { return x[1]; }), sp = setpoint();
+      if (sp !== null) vals.push(sp);
+      var lo = Math.floor(Math.min.apply(null, vals) - 2), hi = Math.ceil(Math.max.apply(null, vals) + 2);
+      var X = function (ts) { return (ts - t0) / (now - t0) * W; }, Y = function (v) { return 10 + (hi - v) / (hi - lo) * (H - 40); };
+      var s = '';
+      if (heatPts && heatPts.length) {
+        var on = null;
+        heatPts.concat([[now, 0]]).forEach(function (x) {
+          var a = isActive(x[1]) === true;
+          if (a && on === null) on = Math.max(t0, x[0]);
+          if (!a && on !== null) { s += '<rect x="' + X(on).toFixed(1) + '" y="0" width="' + Math.max(2, X(x[0]) - X(on)).toFixed(1) + '" height="' + (H - 26) + '" class="tl-ced-heat"/>'; on = null; }
+        });
+      }
+      if (sp !== null) s += '<line x1="0" x2="' + W + '" y1="' + Y(sp).toFixed(1) + '" y2="' + Y(sp).toFixed(1) + '" class="tl-ced-spl"/><text x="' + (W - 4) + '" y="' + (Y(sp) - 8).toFixed(1) + '" class="tl-ced-spt">consigne ' + f1(sp) + '°</text>';
+      var d = curPts.filter(function (x) { return x[0] >= t0; }).map(function (x, k) { return (k ? 'L' : 'M') + X(x[0]).toFixed(1) + ' ' + Y(x[1]).toFixed(1); }).join(' ');
+      s += '<path d="' + d + '" class="tl-ced-line"/>';
+      for (var hh = 0; hh <= 24; hh += 3) {
+        var ts = t0 + hh * 3600000, dt = new Date(ts);
+        s += '<text x="' + X(ts).toFixed(0) + '" y="' + (H - 4) + '" class="tl-ced-ax" text-anchor="' + (hh === 0 ? 'start' : hh === 24 ? 'end' : 'middle') + '">' + dt.getHours() + 'h</text>';
+      }
+      if (sp === null || Math.abs(hi - 2 - sp) > 2) s += '<text x="4" y="' + (Y(hi - 2) + 4).toFixed(0) + '" class="tl-ced-ax">' + (hi - 2) + '°</text>';
+      s += '<text x="4" y="' + (Y(lo + 2) + 4).toFixed(0) + '" class="tl-ced-ax">' + (lo + 2) + '°</text>';
+      box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + s + '</svg>';
+    };
+    var loadCurve = function () {
+      if (!curId) { q('.tl-ced-cur').style.display = 'none'; return; }
+      curAt = Date.now();
+      p.history(curId, 24, true, 200).then(function (h) {
+        curPts = (h && h.points) || [];
+        if (cleanId(t.cmdPacOn)) p.history(cleanId(t.cmdPacOn), 24, true, 200).then(function (hh) { heatPts = (hh && hh.points) || []; drawCurve(); }, function () { drawCurve(); });
+        else drawCurve();
+      }, function () { curPts = []; drawCurve(); });
+    };
+
+    /* --- peinture --- */
+    var paint = function () {
+      if (baseDay !== today()) askBase();
+      var top = p.val(t.cmdTop), bot = p.val(t.cmdBottom);
+      if (!isNum(top) && isNum(bot)) top = bot;
+      if (!isNum(bot) && isNum(top)) bot = top;
+      if (isNum(top)) {
+        top = parseFloat(top); bot = parseFloat(bot);
+        q('.tl-ced-st').setAttribute('stop-color', tempColor(top));
+        q('.tl-ced-sb').setAttribute('stop-color', tempColor(bot));
+        q('.tl-ced-tt').textContent = f1(top) + '°';
+        q('.tl-ced-tb').textContent = f1(bot) + '°';
+        q('.tl-ced-hot b').textContent = f1(top);
+        q('.tl-ced-hot b').style.color = tempColor(top);
+      }
+      var sp = setpoint();
+      q('.tl-ced-set b').textContent = sp === null ? '–' : f1(sp);
+      q('.tl-ced-cs').textContent = sp === null ? '–' : f1(sp) + '°';
+      if (!cleanId(t.cmdSetInfo) && !cleanId(t.cmdSet)) q('.tl-ced-set').style.display = 'none';
+      // puissance
+      var pw = p.val(t.cmdPower);
+      if (cleanId(t.cmdPower)) q('.tl-ced-pw b').textContent = isNum(pw) ? Math.round(Math.abs(parseFloat(pw))) : '–';
+      else q('.tl-ced-pw').style.display = 'none';
+      // niveau : barres si un maximum est donné, sinon %
+      var lv = p.val(t.cmdLevel), mx = num(t.levelMax, 0), lvb = q('.tl-ced-lv');
+      if (cleanId(t.cmdLevel)) {
+        if (mx > 0) {
+          var n = isNum(lv) ? Math.max(0, Math.min(mx, Math.round(parseFloat(lv)))) : 0, h = '';
+          for (var k = mx - 1; k >= 0; k--) h += '<i class="' + (k < n ? 'tl-on' : '') + '"></i>';
+          lvb.innerHTML = h + '<small>niveau</small>';
+          q('.tl-ced-niv b').textContent = isNum(lv) ? n : '–';
+          q('.tl-ced-niv small').textContent = '/ ' + mx;
+        } else {
+          lvb.innerHTML = '';
+          q('.tl-ced-niv b').textContent = isNum(lv) ? Math.round(parseFloat(lv)) : '–';
+          q('.tl-ced-niv small').textContent = '%';
+        }
+      } else { q('.tl-ced-niv').style.display = 'none'; lvb.style.display = 'none'; }
+      // état
+      var res = isSet(t.cmdResOn) ? isActive(p.val(t.cmdResOn), t.resOnValue) === true : false;
+      var pac = isSet(t.cmdPacOn) ? isActive(p.val(t.cmdPacOn), t.pacOnValue) === true : false;
+      var boost = isSet(t.cmdBoostInfo) ? isActive(p.val(t.cmdBoostInfo)) === true : false;
+      var st = res ? 'res' : (pac ? 'pac' : (boost ? 'boost' : ''));
+      var pill = q('.tl-ced-pill');
+      pill.textContent = { res: '● RÉSISTANCE', pac: '● POMPE À CHALEUR', boost: '● BOOST', '': 'EN ATTENTE' }[st];
+      pill.className = 'tl-ced-pill' + (st ? ' tl-ced-' + st : '');
+      cv.classList.toggle('tl-ced-heating', !!st);
+      q('.tl-ced-pw b').style.color = res ? '#ff8a65' : (pac ? '#7ee081' : '');
+      // kWh
+      if (cumIds.length) {
+        splitPaint(q('.tl-ced-day'), cleanId(t.cmdKwhPac) ? dayOf(t.cmdKwhPac) : null, cleanId(t.cmdKwhRes) ? dayOf(t.cmdKwhRes) : null);
+        splitPaint(q('.tl-ced-tot'), cleanId(t.cmdKwhPac) ? kwh(t.cmdKwhPac) : null, cleanId(t.cmdKwhRes) ? kwh(t.cmdKwhRes) : null);
+      }
+      buttons.forEach(function (bt) { if (bt.info) bt.el.classList.toggle('tl-on', isActive(p.val(bt.info)) === true); });
+      sls.forEach(function (x) {
+        var v = x.info ? p.val(x.info) : null;
+        if (!isNum(v)) { var am = p.meta(x.act) || {}; v = isNum(am.value) ? am.value : (isNum(am.lastValue) ? am.lastValue : x.local); }
+        if (isNum(v) && document.activeElement !== x.inp) x.inp.value = v;
+        x.show(v);
+      });
+      extra.forEach(function (x) { var m = p.meta(x.id) || {}; x.b.textContent = isNum(m.value) ? f1(m.value) + (m.unite ? ' ' + m.unite : '') : (isSet(m.value) ? String(m.value) : '–'); });
+      if (Date.now() - curAt > 600000) loadCurve();
+    };
+    /* --- clics : courbe comme les autres tuiles --- */
+    cv.addEventListener('click', function (e) {
+      if (p.opts.edit) return;
+      var c = e.target.closest('[data-c]'), tk = e.target.closest('.tl-ced-tank');
+      if (c && c.getAttribute('data-c') === 'pw' && cleanId(t.cmdPower)) p.details(t.cmdPower, { unit: 'W', title: 'Puissance' });
+      else if ((c || tk) && cleanId(t.cmdTop)) p.details(t.cmdTop, { unit: '°C', title: 'Eau chaude' });
+    });
+    /* --- mise à l'échelle --- */
+    var fit = function () {
+      var w = host.clientWidth, h = host.clientHeight;
+      if (!w || !h) return;
+      var k = Math.min(w / CED_W, h / CED_H);
+      cv.style.transform = 'translate(' + ((w - CED_W * k) / 2) + 'px,' + ((h - CED_H * k) / 2) + 'px) scale(' + k + ')';
+    };
+    if (root.ResizeObserver) { try { new ResizeObserver(fit).observe(host); } catch (e) { /* rien */ } }
+    setTimeout(fit, 0);
+    var tick = setInterval(function () { if (!document.hidden) paint(); }, 60000);
+    p.timers.push(tick);
+    var deb = null;
+    return function (id) {
+      if (id === undefined) { paint(); return; }
+      clearTimeout(deb); deb = setTimeout(paint, 250);
+    };
+  }
+
   R.chauffeeau = function (p, t, api) {
+    if (t.ceStyle === 'tableau') return ceDash(p, t, api);
     api.el.classList.add('tl-ce-tile');
     var uid = 'ce' + Math.random().toString(36).slice(2, 8);
     var pac = t.ceKind === 'pac' || (t.ceKind !== 'elec' && isSet(t.cmdFan));

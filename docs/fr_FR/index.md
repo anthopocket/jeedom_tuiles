@@ -453,6 +453,20 @@ Fonction **Commander → Chauffe-eau** : ballon dessiné, coloré du bas (froid,
 - Jusqu'à 6 infos complémentaires (conso d'eau, T évaporateur…). Clic sur le ballon : courbe de la température haute.
 - Les réglages continus (Confort, durée Vacances…) se mettent dans des tuiles **Slider** à côté.
 
+### Présentation « Tableau de bord plein écran »
+
+Réglage **Présentation → Tableau de bord plein écran** : une tuile qui remplit la tablette.
+
+- **Ballon** en grand (haut / bas) avec le **niveau** en barres (indiquez le niveau maximum, ex. 4) ou en %.
+- **État** en haut : *En attente*, *Pompe à chaleur* (vert), *Résistance* (orange), *Boost* — depuis les infos « PAC en marche » et « résistance en marche » (binaire ou True/False).
+- Cases **eau chaude**, **consigne**, **puissance**, **niveau**.
+- **Aujourd'hui** : kWh du jour PAC + résistance, calculés depuis les compteurs cumulés (valeur actuelle − valeur à minuit). **Compteur total** avec la part PAC / résistance.
+- **Courbe 24 h** de la température (commande historisée) ; si l'info « PAC en marche » est historisée, les plages de chauffe apparaissent en vert.
+- **Gros boutons** Boost + autres boutons ; pour une action slider (ex. Vacances), indiquez la **valeur** envoyée (ex. 7 jours). Consigne − / +.
+- **Réglages à curseur** (jusqu'à 4, ex. Confort, Vacances) : un grand curseur par action slider, valeur envoyée au relâchement. Mini / maxi / unité réglables (sinon ceux de la commande Jeedom).
+- Les infos 1 à 6 s'affichent en bas à droite (ex. VMC, filtre).
+- Un appui sur le ballon ou l'eau chaude ouvre la courbe ; sur la puissance aussi.
+
 ## Mobile
 
 Sans rien régler, la page passe en 3 colonnes (réglable) sur un écran étroit et le texte s'adapte. Options par tuile :

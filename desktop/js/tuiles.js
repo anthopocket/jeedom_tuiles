@@ -564,23 +564,32 @@
       { k: 'lsSize', l: 'Taille du texte et des lignes (%)', f: 'num', ph: '100', help: 'Agrandit tout : texte, points, piles, espacements. Ex. 160.' },
       { k: 'lsFill', l: 'Lignes', f: 'sel', o: { '': 'Taille normale, en haut de la tuile', remplir: 'Remplir la hauteur de la tuile' } },
       { k: 'lsCols', l: 'Colonnes', f: 'sel', o: { '1': '1 colonne', '2': '2 colonnes', '3': '3 colonnes', '4': '4 colonnes', auto: 'Automatique selon la largeur' }, help: 'S\'il y a trop de lignes pour la hauteur, la liste défile.' }],
-    chauffeeau: [{ k: 'cmdTop', l: 'Température haut du ballon', f: 'cmd', filter: C_INFO, help: 'Seule une température ? Mettez-la ici.' },
+    chauffeeau: [{ k: 'ceStyle', l: 'Présentation', f: 'sel', o: { '': 'Compacte (ballon + consigne)', tableau: 'Tableau de bord plein écran' }, keep: true, help: 'Plein écran : ballon, état, puissance, kWh du jour PAC / résistance, courbe 24 h et gros boutons. Prévu pour une tuile qui remplit la tablette.' },
+      { k: 'cmdTop', l: 'Température haut du ballon', f: 'cmd', filter: C_INFO, help: 'Seule une température ? Mettez-la ici.' },
       { k: 'cmdBottom', l: 'Température bas du ballon (option)', f: 'cmd', filter: C_INFO, help: 'Le ballon est coloré du bas (froid, bleu) au haut (chaud, rouge).' },
       { k: 'cmdSet', l: 'Action consigne (slider)', f: 'cmd', filter: C_ACTION },
       { k: 'cmdSetInfo', l: 'Info consigne', f: 'cmd', filter: C_INFO, help: 'Vide = l\'info liée à l\'action consigne.' },
       { k: 'ceMin', l: 'Consigne mini', f: 'num', ph: 'auto (40)', half: true },
       { k: 'ceMax', l: 'Consigne maxi', f: 'num', ph: 'auto (65)', half: true },
       { k: 'ceStep', l: 'Pas', f: 'num', ph: '1', half: true },
-      { k: 'ceKind', l: 'Type', f: 'sel', o: { '': 'Auto (PAC si ventilateur renseigné)', pac: 'Thermodynamique (PAC)', elec: 'Électrique' } },
-      { k: 'cmdHeat', l: 'Info en chauffe', f: 'cmd', filter: C_INFO, help: 'Binaire, ou valeur > 0 (ex. courant compresseur). Le ballon s\'illumine.' },
-      { k: 'heatOn', l: 'Valeur « en chauffe » (option)', ph: 'ex. 17', help: 'Si l\'info est un code d\'état : la valeur qui veut dire « chauffe ».' },
-      { k: 'cmdFan', l: 'Info ventilateur (vitesse ou débit)', f: 'cmd', filter: C_INFO, help: 'Le ventilateur dessiné tourne quand la valeur > 0, plus vite si la vitesse est élevée.' },
-      { k: 'cmdLevel', l: 'Info eau chaude disponible en % (option)', f: 'cmd', filter: C_INFO },
-      { k: 'cmdStatus', l: 'Info état / mode (option)', f: 'cmd', filter: C_INFO },
-      { k: 'statusMap', l: 'Traduction de l\'état', ph: '17=Chauffe PAC;3=Veille', help: 'valeur=texte, séparés par ;' },
+      { k: 'ceKind', l: 'Type', f: 'sel', o: { '': 'Auto (PAC si ventilateur renseigné)', pac: 'Thermodynamique (PAC)', elec: 'Électrique' } , show: function (t) { return t.ceStyle !== 'tableau'; } },
+      { k: 'cmdHeat', l: 'Info en chauffe', f: 'cmd', filter: C_INFO, help: 'Binaire, ou valeur > 0 (ex. courant compresseur). Le ballon s\'illumine.' , show: function (t) { return t.ceStyle !== 'tableau'; } },
+      { k: 'heatOn', l: 'Valeur « en chauffe » (option)', ph: 'ex. 17', help: 'Si l\'info est un code d\'état : la valeur qui veut dire « chauffe ».' , show: function (t) { return t.ceStyle !== 'tableau'; } },
+      { k: 'cmdFan', l: 'Info ventilateur (vitesse ou débit)', f: 'cmd', filter: C_INFO, help: 'Le ventilateur dessiné tourne quand la valeur > 0, plus vite si la vitesse est élevée.' , show: function (t) { return t.ceStyle !== 'tableau'; } },
+      { k: 'cmdLevel', l: 'Info eau chaude disponible (option)', f: 'cmd', filter: C_INFO, help: 'En %, ou un niveau (ex. 0 à 4) avec le maximum ci-dessous.' },
+      { k: 'levelMax', l: 'Niveau maximum (barres)', f: 'num', ph: 'vide = %', show: function (t) { return t.ceStyle === 'tableau'; }, help: 'Ex. 4 : le niveau s\'affiche en 4 barres.' },
+      { k: 'cmdPower', l: 'Info puissance (W)', f: 'cmd', filter: C_INFO, show: function (t) { return t.ceStyle === 'tableau'; } },
+      { k: 'cmdPacOn', l: 'Info PAC en marche', f: 'cmd', filter: C_INFO, show: function (t) { return t.ceStyle === 'tableau'; }, help: 'Binaire ou True/False. Historisée : les plages de chauffe PAC apparaissent sur la courbe.' },
+      { k: 'cmdResOn', l: 'Info résistance en marche', f: 'cmd', filter: C_INFO, show: function (t) { return t.ceStyle === 'tableau'; } },
+      { k: 'cmdKwhPac', l: 'Compteur énergie PAC (kWh, cumulé)', f: 'cmd', filter: C_INFO, show: function (t) { return t.ceStyle === 'tableau'; }, help: 'Un compteur qui ne fait que monter. « Aujourd\'hui » = valeur actuelle − valeur à minuit (commande historisée conseillée).' },
+      { k: 'cmdKwhRes', l: 'Compteur énergie résistance (kWh, cumulé)', f: 'cmd', filter: C_INFO, show: function (t) { return t.ceStyle === 'tableau'; } },
+      { k: 'cmdCurve', l: 'Température de la courbe 24 h', f: 'cmd', filter: C_INFO, ph: 'vide = haut du ballon', show: function (t) { return t.ceStyle === 'tableau'; }, help: 'La commande doit être historisée.' },
+      { k: 'cmdStatus', l: 'Info état / mode (option)', f: 'cmd', filter: C_INFO , show: function (t) { return t.ceStyle !== 'tableau'; } },
+      { k: 'statusMap', l: 'Traduction de l\'état', ph: '17=Chauffe PAC;3=Veille', help: 'valeur=texte, séparés par ;' , show: function (t) { return t.ceStyle !== 'tableau'; } },
       { k: 'cmdBoost', l: 'Action Boost', f: 'cmd', filter: C_ACTION, half: true },
       { k: 'cmdBoostInfo', l: 'Info Boost actif', f: 'cmd', filter: C_INFO, half: true },
-      { k: 'options', l: 'Autres boutons (libellé + action)', f: 'options', help: 'ex. Auto, Vacances…' },
+      { k: 'options', l: 'Autres boutons (libellé + action)', f: 'options', withValue: true, help: 'ex. Auto, Vacances… Valeur : pour une action slider (ex. nombre de jours de Vacances).' },
+      { k: 'ceSliders', l: 'Réglages à curseur (ex. Confort, Vacances)', f: 'lines', schema: 'cesl', show: function (t) { return t.ceStyle === 'tableau'; }, help: 'Jusqu\'à 4 curseurs au-dessus des boutons. La valeur est envoyée quand on relâche.' },
       { k: 'lab1', l: 'Info 1 : libellé', ph: 'auto', half: true }, { k: 'cmdX1', l: 'Info 1', f: 'cmd', filter: C_INFO, half: true },
       { k: 'lab2', l: 'Info 2 : libellé', ph: 'auto', half: true }, { k: 'cmdX2', l: 'Info 2', f: 'cmd', filter: C_INFO, half: true },
       { k: 'lab3', l: 'Info 3 : libellé', ph: 'auto', half: true }, { k: 'cmdX3', l: 'Info 3', f: 'cmd', filter: C_INFO, half: true },
@@ -721,6 +730,15 @@
     { k: 'label', l: 'Nom court', ph: 'E↑' },
     { k: 'cmdInfo', l: 'Puissance (W)', f: 'cmd', filter: C_INFO },
     { k: 'max', l: 'Puissance max (jauge pleine)', f: 'num', ph: '600' }
+  ];
+  var CESL_SCHEMA = [
+    { k: 'label', l: 'Nom', ph: 'ex. Vacances' },
+    { k: 'cmdAction', l: 'Action (slider)', f: 'cmd', filter: C_ACTION },
+    { k: 'cmdInfo', l: 'Info valeur actuelle (option)', f: 'cmd', filter: C_INFO, help: 'Vide = l\'info liée à l\'action, sinon la dernière valeur envoyée.' },
+    { k: 'sMin', l: 'Mini', f: 'num', ph: 'auto', half: true },
+    { k: 'sMax', l: 'Maxi', f: 'num', ph: 'auto', half: true },
+    { k: 'sStep', l: 'Pas', f: 'num', ph: '1', half: true },
+    { k: 'unit', l: 'Unité', ph: 'ex. j', half: true }
   ];
   var FXEQ_SCHEMA = [
     { k: 'label', l: 'Nom' },
@@ -1552,10 +1570,11 @@
         ctrl = f.schema === 'fxk' ? linesField(obj, onChange, { key: f.k, schema: FXK_SCHEMA, add: { label: '', unit: 'kWh' }, word: 'Petite tuile', title: function (l) { return l.label || ''; } }) :
           f.schema === 'fxpv' ? linesField(obj, onChange, { key: f.k, schema: FXPV_SCHEMA, add: { label: '', max: 600 }, word: 'Micro-onduleur', title: function (l) { return l.label || ''; } }) :
           f.schema === 'fxeq' ? linesField(obj, onChange, { key: f.k, schema: FXEQ_SCHEMA, add: { label: '' }, word: 'Appareil', title: function (l) { return l.label || ''; } }) :
+          f.schema === 'cesl' ? linesField(obj, onChange, { key: f.k, schema: CESL_SCHEMA, add: { label: '' }, word: 'Curseur', title: function (l) { return l.label || ''; } }) :
           f.schema === 'vm' ? linesField(obj, onChange, { key: f.k, schema: VM_LINE_SCHEMA, add: { label: '', dir: '>' }, word: 'Valeur', title: function (l) { return l.label || ''; } }) : f.schema === 'ouv' ? linesField(obj, onChange, { key: f.k, schema: OUV_LINE_SCHEMA, add: { kind: 'fenetre', label: '', openValue: '1' }, word: 'Ouvrant', title: function (l) { return l.kind === 'title' ? 'Groupe : ' + (l.label || '') : (l.label || ''); } }) : linesField(obj, onChange);
         break;
       case 'options':
-        ctrl = optionsField(obj, onChange);
+        ctrl = optionsField(obj, onChange, f.withValue);
         break;
       case 'page':
         ctrl = $('<select class="form-control input-sm"></select>').append('<option value="">—</option>');
@@ -2183,7 +2202,7 @@
     return wrap;
   }
 
-  function optionsField(obj, onChange) {
+  function optionsField(obj, onChange, withValue) {
     var wrap = $('<div class="tl-ed-lines"></div>');
     var options = obj.options = Array.isArray(obj.options) ? obj.options : [];
     options.forEach(function (o, i) {
@@ -2191,7 +2210,9 @@
       var lab = $('<input class="form-control input-sm" placeholder="Libellé">').val(o.label || '').on('input', function () { o.label = $(this).val(); onChange({ f: 'text' }); });
       var c = cmdField(o, { k: 'cmdAction', filter: C_ACTION }, function (v) { setPath(o, 'cmdAction', v); onChange({ f: 'sel' }); });
       var del = $('<a class="btn btn-xs btn-danger"><i class="fas fa-times"></i></a>').on('click', function () { options.splice(i, 1); onChange({ f: 'sel' }); });
-      row.append(lab).append(c).append(del);
+      row.append(lab).append(c);
+      if (withValue) row.append($('<input class="form-control input-sm" placeholder="Valeur" style="max-width:80px">').val(isSet(o.value) ? o.value : '').on('input', function () { o.value = $(this).val(); onChange({ f: 'text' }); }));
+      row.append(del);
       wrap.append(row);
     });
     wrap.append($('<a class="btn btn-xs btn-default"><i class="fas fa-plus"></i> Commande</a>').on('click', function () {
