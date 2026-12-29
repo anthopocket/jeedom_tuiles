@@ -4255,9 +4255,13 @@
       items.forEach(function (it) { g.appendChild(card(it)); });
       shelf.appendChild(g);
     };
-    var closePage = function () { box.classList.remove('tl-dz-paged'); page.innerHTML = ''; };
+    var stKey = 'tl_dz_state_' + (t.id || cleanId(t.eqId) || 'x');
+    var saveState = function (pg) { try { root.localStorage.setItem(stKey, JSON.stringify({ tab: curTab, page: pg })); } catch (er) { } };
+    var loadState = function () { try { return JSON.parse(root.localStorage.getItem(stKey)) || {}; } catch (er) { return {}; } };
+    var closePage = function () { box.classList.remove('tl-dz-paged'); page.innerHTML = ''; saveState(null); };
     var openPage = function (it) {
       box.classList.add('tl-dz-paged');
+      saveState({ type: it.type, id: it.id, title: it.title, big: it.big || it.img || '' });
       page.innerHTML = '<div class="tl-dz-ptop"><button type="button" class="tl-dz-back">‹</button><span>' + esc(it.title) + '</span></div><div class="tl-dz-pbody"><div class="tl-dz-msg"><span class="tl-dz-spin"></span></div></div>';
       page.querySelector('.tl-dz-back').addEventListener('click', function (e) { e.stopPropagation(); closePage(); });
       var body = page.querySelector('.tl-dz-pbody');
@@ -4376,7 +4380,11 @@
       inp.addEventListener('click', function (e) { e.stopPropagation(); });
       inp.addEventListener('input', function () { clearTimeout(sTimer); sTimer = setTimeout(function () { runSearch(inp.value); }, 450); });
     }
+    // mémoriser l'onglet et la playlist/album ouverts, pour les retrouver si la tuile est reconstruite
+    var st = loadState();
+    if (st.tab && tabs.filter(function (x) { return x.k === st.tab; }).length) curTab = st.tab;
     if (!compact && curTab) loadTab(curTab);
+    if (!compact && st.page && st.page.id) openPage(st.page);
     // où jouer : Echo ou groupe multipièce (choix mémorisé sur cet appareil)
     var targets = [], menu = el('div', 'tl-dz-menu');
     box.appendChild(menu);
