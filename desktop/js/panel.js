@@ -8,6 +8,7 @@
     kiosk: !!conf.kiosk,
     mobile: 'auto',
     updateUrl: true,
+    remember: true,
     setTitle: true
   });
 })();
